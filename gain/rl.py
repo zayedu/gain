@@ -1,0 +1,81 @@
+from dataclasses import replace
+
+import numpy as np
+
+from .data import restore
+from .environment import Episode
+from .inkling import messages, parse_action, prompt, reply, sample
+
+
+def training_batch(paths):
+    from tinker_cookbook.completers import TokensWithLogprobs
+    from tinker_cookbook.rl.data_processing import assemble_training_data, compute_advantages
+    from tinker_cookbook.rl.types import Trajectory, TrajectoryGroup, Transition
+
+    trajectories = []
+    for path in paths:
+        transitions = []
+        for idx, (context, seq, reward) in enumerate(path):
+            ac = TokensWithLogprobs(
+                list(seq.tokens), list(seq.logprobs), seq.stop_reason, seq.sequence_id
+            )
+            transitions.append(Transition(context, ac, float(reward), idx == len(path) - 1))
+        trajectories.append(Trajectory(transitions, transitions[-1].ob))
+    group = TrajectoryGroup(trajectories, [0.0] * len(paths), [{} for _ in paths])
+    if np.ptp(group.get_total_rewards()) < 1e-8:
+        return []
+    batch, _ = assemble_training_data(
+        [group], compute_advantages([group]), include_provenance=False
+    )
+    # Cookbook adds a diagnostics mask. The importance-sampling kernel expects
+    # targets, behavior logprobs and advantages only.
+    return [
+        replace(d, loss_fn_inputs={k: v for k, v in d.loss_fn_inputs.items() if k != "mask"})
+        for d in batch
+    ]
+
+
+def rollout(client, r, row, budget, group_size, seed, rendered, limit=1, weights=None):
+    state = restore(row)
+    first_context, first_parser = prompt(r, messages(row["observation"]))
+    sampler = client.save_weights_and_get_sampling_client().result()
+    sequences = sample(sampler, r, first_context, budget, seed, group_size, 1.0)
+    paths = []
+    results = []
+    for idx, seq in enumerate(sequences):
+        env = Episode(state, limit=limit, rendered=rendered)
+        path = []
+        context, parser = first_context, first_parser
+        while True:
+            try:
+                act = parse_action(reply(parser, seq.tokens), env.actions)
+            except ValueError:
+                act = None
+            result, done = env.step(act, weights)
+            results.append(result)
+            path.append((context, seq, result.value))
+            if done:
+                break
+            context, parser = prompt(r, messages(env.observe()))
+            [seq] = sample(sampler, r, context, budget, seed + idx * limit + env.steps, 1, 1.0)
+        paths.append(path)
+    rewards = [sum(step[2] for step in path) for path in paths]
+    batch = training_batch(paths)
+    metrics = {
+        "reward": float(np.mean(rewards)),
+        "reward_std": float(np.std(rewards)),
+        "transitions": len(results),
+        "invalid_rate": sum(x.value < 0 for x in results) / len(results),
+        "skipped": not batch,
+        "sample_nll": -float(
+            np.mean([v for path in paths for _, seq, _ in path for v in seq.logprobs])
+        ),
+        "components": {
+            k: float(np.mean([x.components[k] for x in results if k in x.components]))
+            for k in set().union(*(x.components for x in results))
+        },
+    }
+    if batch:
+        budget.reserve(train=sum(d.model_input.length for d in batch))
+        client.forward_backward(batch, loss_fn="importance_sampling").result()
+    return metrics

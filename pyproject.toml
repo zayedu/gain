@@ -1,0 +1,41 @@
+[project]
+name = "gain-dj"
+version = "0.1.0"
+description = "Offline DJ mixing and policy experiments"
+requires-python = ">=3.11"
+license = "GPL-3.0-only"
+license-files = ["LICENSE"]
+readme = "README.md"
+dependencies = [
+  "numpy>=1.26", "scipy>=1.12", "pydantic>=2.8", "soundfile>=0.13",
+  "pedalboard>=0.9.22", "pyloudnorm>=0.1.1",
+]
+
+[project.optional-dependencies]
+beats = ["beat-this>=1.1"]
+train = ["tinker-cookbook==0.9.0", "tinker==0.43.0", "tml-renderers==0.5.3"]
+listen = ["gradio>=6,<7"]
+live = ["sounddevice>=0.5"]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.12"]
+
+[build-system]
+requires = ["uv_build>=0.10,<0.12"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "gain"
+module-root = ""
+
+[project.scripts]
+gain = "gain.cli:main"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
