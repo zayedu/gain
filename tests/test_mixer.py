@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from pydantic import ValidationError
 
-from gain.mixer import read, render_transition
+from gain.mixer import measure_alignment, read, render_transition
 from gain.transitions import (
     SR,
     STYLES,
@@ -89,3 +89,20 @@ def test_sweep_and_impulse():
     x[100, 0] = 1
     response = filtered(x, 180, "highpass")
     assert response[:100].max() == 0 and not np.any(response[:, 1])
+
+
+@pytest.mark.parametrize("shift_ms", [0, 10, 25, 60, 200])
+def test_alignment_recovers_known_shift_in_busy_audio(shift_ms):
+    def deck(delay, seed):
+        rng = np.random.default_rng(seed)
+        x = np.zeros(SR * 16)
+        t = np.arange(SR // 4) / SR
+        for i in range(30):
+            start = round((0.05 + i * 60 / 124 + delay / 1000) * SR)
+            x[start : start + len(t)] += 0.6 * np.sin(2 * np.pi * 50 * t) * np.exp(-t * 14)
+        # Louder unrelated hits defeat a search for the nearest attack.
+        for start in rng.integers(0, SR * 15, 150):
+            x[start : start + len(t)] += np.sin(2 * np.pi * 900 * t) * np.exp(-t * 40)
+        return np.column_stack([x, x]).astype("float32")
+
+    assert measure_alignment(deck(0, 1), deck(shift_ms, 2), 124) == pytest.approx(shift_ms, abs=2)

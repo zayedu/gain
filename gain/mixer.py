@@ -6,7 +6,7 @@ import soundfile as sf
 from pedalboard import time_stretch
 
 from .analysis import Track, loudness, resample
-from .transitions import SR, Action, crossfade, protect
+from .transitions import SR, Action, crossfade, filtered, protect
 
 
 def gain_db(track: Track):
@@ -56,22 +56,29 @@ def _window(identity, path, start, bpm, frames, sr, source_bpm, db):
     return convert(audio, sr, speed, frames, db)
 
 
-def measure_alignment(x, y, bpm):
-    # Median lag of local onset maxima within +/-60 ms of expected beats.
-    # None means one deck lacks measurable attacks.
-    def envelope(z):
-        mono = np.mean(abs(z), axis=1)
-        e = mono[: len(mono) // 44 * 44].reshape(-1, 44).mean(1)
-        return np.maximum(0, np.diff(e, prepend=0))
+def beat_profile(x, bpm):
+    """Average low-frequency attack strength at each millisecond of the beat."""
+    mono = abs(filtered(x, 150, "lowpass")).mean(axis=1)
+    level = mono[: len(mono) // 44 * 44].reshape(-1, 44).mean(1)
+    attack = np.maximum(0, np.diff(level, prepend=level[:1]))
+    beat = 60 * SR / bpm / 44
+    size = round(beat)
+    position = (np.arange(len(attack)) / beat % 1 * size).astype(int)
+    totals = np.bincount(position, weights=attack, minlength=size)
+    profile = totals / np.maximum(np.bincount(position, minlength=size), 1)
+    # Smooth across the beat boundary, then normalize for correlation.
+    profile = np.convolve(np.r_[profile[-10:], profile, profile[:10]], np.hanning(9), "same")
+    profile = profile[10:-10] - profile.mean()
+    return profile / (np.linalg.norm(profile) + 1e-12)
 
-    a, b = envelope(x), envelope(y)
-    diffs = []
-    for pos in np.arange(60 * SR / bpm / 44, len(a) - 61, 60 * SR / bpm / 44):
-        i = round(pos)
-        u, v = a[i - 60 : i + 61], b[i - 60 : i + 61]
-        if u.max() > max(0.0005, 3 * np.mean(a)) and v.max() > max(0.0005, 3 * np.mean(b)):
-            diffs.append(abs(int(u.argmax()) - int(v.argmax())) * 44000 / SR)
-    return float(np.median(diffs)) if diffs else None
+
+def measure_alignment(x, y, bpm):
+    # Lag between the repeating low-frequency patterns, up to half a beat.
+    # None means that the decks share no clear pattern.
+    a, b = beat_profile(x, bpm), beat_profile(y, bpm)
+    match = np.fft.irfft(np.fft.rfft(a).conj() * np.fft.rfft(b), len(a))
+    lag = int(match.argmax())
+    return min(lag, len(a) - lag) * 44000 / SR if match[lag] > 0.5 else None
 
 
 def render_transition(a: Track, b: Track, act: Action):

@@ -82,7 +82,12 @@ def test_prepare_keeps_artists_together(tmp_path):
         pulse(music / f"{i}.wav", 120 + i % 4, hz=300 + 40 * i)
         listing.append({"file_name": f"{i}.wav", "artist": f"artist {i // 2}"})
     (music / "metadata.jsonl").write_text("\n".join(map(json.dumps, listing)))
-    prepare(music, tmp_path / "out", 0)
+    prepare(music, tmp_path / "out", 0, extra=2)
     parts = [load(tmp_path / "out" / f"{x}.jsonl") for x in ("train", "validation", "test")]
     disjoint(*parts)
     assert all(row["artists"] for part in parts for row in part)
+    assert all(row["cluster"].startswith("artist") for part in parts for row in part)
+    # Extra situations change the remaining time and energy target, so they are not copies.
+    states = [json.dumps(row["observation"], sort_keys=True) for part in parts for row in part]
+    assert len(set(states)) == len(states) > 8
+    assert all(restore(row) for row in parts[0])

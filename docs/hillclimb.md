@@ -20,16 +20,18 @@ Beat the heuristic on rendered reward for real house and techno tracks. The rewa
 ```sh
 uv sync --all-extras
 gh workflow run fma.yml   # only if no artifact from the last 3 days exists
-gh run download --name fma --dir data/fma
+gh run download RUN_ID --dir data/parts   # one folder per shard
+mkdir -p data/fma/measured
+for split in validation test train; do cat data/parts/fma-$split-*/measured/*.jsonl > data/fma/measured/$split.jsonl; done
 ```
 
-The artifact holds `data/measured/{train,validation,test}.jsonl`, with rendered rewards for every legal action, and `data/fma/fma/metadata.jsonl` with attribution. In the commands below `MEASURED` is `data/fma/measured`. Training needs no audio. Remote runs need `TINKER_API_KEY` from the environment or `.env.tinker`.
+The merged files hold rendered rewards for every legal action. Each shard includes `fma/metadata.jsonl` with attribution. The validation shard also has `fma/grid.jsonl`, which compares beat grids with kicks. In the commands below `MEASURED` is `data/fma/measured`. Training needs no audio. Remote runs need `TINKER_API_KEY` from the environment or `.env.tinker`.
 
 If the artifact cannot be downloaded, rebuild it locally. This needs `huggingface.co` and `*.hf.co`, about 1.3 GB of disk and roughly ten minutes on four cores. The recordings are CC BY or CC0.
 
 ```sh
 uv run --with huggingface_hub python examples/fma.py data/fma/fma
-gain data prepare data/fma/fma --seed 7 --output data/fma/raw
+gain data prepare data/fma/fma --seed 7 --extra 3 --output data/fma/raw
 for split in validation test train; do gain data measure data/fma/raw/$split.jsonl --output data/fma/measured; done
 ```
 
@@ -102,6 +104,23 @@ The best rendered action used a filter transition in 27 of 82 training cases. Th
 The model used to see features for the first four bars at each cue. The loudness score also depends on the last bar of the overlap, so the prompt lacked information the reward uses. Observations now include `effects`, an estimate of loudness change, bass buildup, bass dropout and harmony for every action. Runs before this change used the narrower observation.
 
 The estimates come from the fast simulator. `simulator argmax` in the leaderboard picks its favorite without a language model. A trained policy must beat that baseline too, or the language model adds nothing.
+
+## Evaluation change
+
+- Each opening track now has up to four situations with different positions, energy targets and libraries, so validation has about 100 cases instead of 25. Splits and artists are unchanged.
+- Confidence intervals resample whole artists. Validation has only six, so the intervals are wide.
+- The old beat lag took the loudest attack within 60 ms of each beat. On busy audio a true lag of 200 ms read as about 50 ms. The new measure correlates low-frequency patterns over the whole overlap and recovers known shifts from 0 to 200 ms within 2 ms.
+
+## Success criterion
+
+Fixed on 2026-12-28, before any policy was scored on the larger validation set or the test set.
+
+- **Claim:** the trained policy earns a higher rendered reward than `simulator argmax` on real tracks by unseen artists.
+- **Score:** 0 is the expected reward of a random legal choice and 100 is the best rendered action in every situation. An unusable reply earns the random expectation, so failures never borrow the heuristic's score.
+- **Unit:** a situation. Average the seeds within a situation first. Resample artists for the interval.
+- **Selection:** choose one configuration on validation using at least three seeds.
+- **Confirmation:** score that configuration once on test. The claim holds only if the 95% interval of the paired difference excludes zero.
+- **Limit:** passing shows a gain on an engineered reward. Only blind listening can show that the mixes sound better.
 
 ## Open problems
 

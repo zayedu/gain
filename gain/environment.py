@@ -1,3 +1,4 @@
+import random
 from dataclasses import dataclass
 
 from .policy import State, candidates, observation, shortlist
@@ -57,3 +58,27 @@ def situations(tracks, vibe="", curve="rise"):
         s = State(tracks, [a.id], 0, a.bpm, duration, duration, vibe, curve)
         if candidates(s):
             yield s
+
+
+def variations(tracks, count, seed, vibe=""):
+    """Yield other libraries, positions and energy targets for each opening track."""
+    for a in sorted(tracks.values(), key=lambda t: t.id):
+        if not a.mix_out or a.lufs is None:
+            continue
+        rng = random.Random(f"{seed}:{a.id}")
+        others = sorted(tracks.keys() - {a.id})
+        for _ in range(count):
+            pool = rng.sample(others, min(len(others), max(2, round(len(others) * 0.6))))
+            duration = a.duration * rng.uniform(2, 6)
+            s = State(
+                {k: tracks[k] for k in [a.id, *pool]},
+                [a.id],
+                rng.randrange(0, max(1, a.bars // 2), 8),
+                a.bpm,
+                duration * rng.uniform(0.4, 1),
+                duration,
+                vibe,
+                rng.choice(["rise", "peak", "constant"]),
+            )
+            if candidates(s):
+                yield s

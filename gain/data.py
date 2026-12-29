@@ -3,9 +3,10 @@ import json
 import random
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
+from itertools import chain
 from pathlib import Path
 
-from .environment import Episode, Replay, situations
+from .environment import Episode, Replay, situations, variations
 from .library import inspect, scan
 from .policy import State, score
 from .rewards import evaluate
@@ -195,14 +196,14 @@ def measure_all(rows, workers=None):
         yield from pool.map(measure, rows)
 
 
-def demonstrations(tracks, vibe="", curve="rise"):
-    for s in situations(tracks, vibe, curve):
+def demonstrations(tracks, vibe="", curve="rise", extra=0, seed=0):
+    for s in chain(situations(tracks, vibe, curve), variations(tracks, extra, seed, vibe)):
         options = Episode(s).actions
         answer = max(options, key=lambda a: score(s, a))
         yield episode_row(s, options) | {"source": "heuristic", "answer": answer.model_dump()}
 
 
-def prepare(folder: Path, output: Path, seed: int, vibe="", curve="rise"):
+def prepare(folder: Path, output: Path, seed: int, vibe="", curve="rise", extra=0):
     tracks = scan(folder)
     if len(tracks) < 6:
         raise ValueError("Need at least six distinct tracks for three two-track splits")
@@ -225,10 +226,13 @@ def prepare(folder: Path, output: Path, seed: int, vibe="", curve="rise"):
         subsets[label].extend(block)
     parts = {}
     for label, subset in subsets.items():
-        rows = list(demonstrations({k: tracks[k] for k in subset}, vibe, curve))
+        rows = list(demonstrations({k: tracks[k] for k in subset}, vibe, curve, extra, seed))
         for row in rows:
             if known := sorted({artists[k] for k in row["tracks"] if k in artists}):
                 row["artists"] = known
+            # Situations that share a playing artist are not independent.
+            current = row["observation"]["current"]["id"]
+            row["cluster"] = artists.get(current, current)
         if not rows:
             raise ValueError(
                 f"No compatible pairs for {label}. Try a larger library or another seed."

@@ -126,6 +126,7 @@ def configure_data(commands):
     p.add_argument("--format", choices=["djmix", "raveform"], default="raveform")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--vibe", default="")
+    p.add_argument("--extra", type=int, default=0, help="varied situations per opening track")
     p = commands.add_parser("train", help="run or preview a Tinker experiment")
     p.add_argument("method", choices=["sft", "rl", "dpo"])
     p.add_argument("--dataset", type=Path, default=Path("data/train.jsonl"))
@@ -160,7 +161,7 @@ def run(args):
         from .data import best, dump, imported, load, measure_all, prepare, split, summary, validate
 
         if args.operation == "prepare":
-            return prepare(args.path, args.output, args.seed, args.vibe)
+            return prepare(args.path, args.output, args.seed, args.vibe, extra=args.extra)
         if args.operation == "import":
             rows = [validate(r) for r in imported(args.path, args.format)]
             dump(args.output / f"{args.format}.jsonl", rows)
