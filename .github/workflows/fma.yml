@@ -8,13 +8,8 @@ jobs:
     timeout-minutes: 120
     strategy:
       matrix:
-        include:
-          - {split: validation, shard: 0, shards: 1}
-          - {split: test, shard: 0, shards: 1}
-          - {split: train, shard: 0, shards: 4}
-          - {split: train, shard: 1, shards: 4}
-          - {split: train, shard: 2, shards: 4}
-          - {split: train, shard: 3, shards: 4}
+        split: [validation, test, train]
+        shard: [0, 1, 2, 3]
     env:
       OMP_NUM_THREADS: 1
       OPENBLAS_NUM_THREADS: 1
@@ -24,13 +19,10 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --no-dev
       - run: uv run --no-sync --with huggingface_hub python examples/fma.py data/fma
-      - name: Compare beat grids with kicks
-        if: matrix.split == 'validation'
-        run: uv run --no-sync python examples/grid_check.py data/fma/audio --output data/fma/grid.jsonl
       - run: uv run --no-sync gain data prepare data/fma --seed 7 --extra 3 --output data/raw
       - run: |
           mkdir -p data/part
-          awk "NR % ${{ matrix.shards }} == ${{ matrix.shard }}" data/raw/${{ matrix.split }}.jsonl > data/part/$NAME.jsonl
+          awk "NR % 4 == ${{ matrix.shard }}" data/raw/${{ matrix.split }}.jsonl > data/part/$NAME.jsonl
           uv run --no-sync gain data measure data/part/$NAME.jsonl --output data/measured
       # Upload derived features and attribution. Recordings stay on the runner.
       - uses: actions/upload-artifact@v4

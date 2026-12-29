@@ -1,7 +1,8 @@
 import pytest
 
 from gain.policy import State, candidates, shortlist
-from gain.rewards import aggregate, bass_changes, evaluate
+from gain.rewards import WEIGHTS, aggregate, bass_changes, early_taste, evaluate
+from gain.transitions import transition
 
 
 def test_components(pair):
@@ -37,3 +38,16 @@ def test_bass_changes_compare_the_mix_with_its_songs():
     assert bass_changes([1, 0.25, 1, 1], flat, flat)[1] == pytest.approx(6.02, abs=0.01)
     # A break written into the incoming song is not a mixing fault.
     assert max(bass_changes([1, 1, 0.01, 1], flat, [1, 1, 0.01, 1])) <= 1e-4
+
+
+def test_an_audible_fault_outweighs_good_parts():
+    good = dict.fromkeys(WEIGHTS, 1.0)
+    assert aggregate(good) == 1
+    assert aggregate(good | {"beat": 0.0}) < 0.5
+    assert aggregate(good | {"stretch": 0.0}) > 0.9
+
+
+def test_taste_rewards_hearing_the_next_song_before_the_bass_swap(pair):
+    a, b = pair
+    swap, tease = (early_taste(a, b, transition(a, b, 8, x)) for x in ("bass_swap", "tease"))
+    assert 0 <= swap < tease <= 1

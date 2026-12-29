@@ -116,8 +116,8 @@ def attacks(y):
     return np.maximum(0, np.diff(level, prepend=level[:1]))
 
 
-def kick_phase(y, period):
-    """Return the beat phase in seconds and its share of a perfectly regular pulse.
+def kick_profile(y, period):
+    """Fold attacks into one beat, in milliseconds.
 
     A kick's low end peaks about 30 ms after its click. The low band alone reads late, and
     the full band alone also follows hats, so multiply both folded profiles.
@@ -131,7 +131,14 @@ def kick_phase(y, period):
         profile = np.bincount(position, attack, size)
         padded = np.r_[profile[-10:], profile, profile[:10]]
         result *= np.convolve(padded, np.hanning(9), "same")[10:-10]
-    return result.argmax() / size * period, float(result.max() / (result.sum() + 1e-30))
+    return result
+
+
+def kick_phase(y, period):
+    """Return the beat phase in seconds and its share of a perfectly regular pulse."""
+    profile = kick_profile(y, period)
+    peak = float(profile.max() / (profile.sum() + 1e-30))
+    return profile.argmax() / len(profile) * period, peak
 
 
 def lock_to_kicks(y, period, phase):

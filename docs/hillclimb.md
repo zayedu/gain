@@ -164,6 +164,19 @@ The `tease` style brings the next song in early without bass, then swaps the bas
 
 On 134 real tracks, analysis version 3 raised the share of grids that are within 20 ms and drift less than 20 ms from 25% to 49%. Both versions were measured with the same kick finder that version 3 uses, so this is not independent evidence.
 
+## Reward revision 4
+
+Scores from earlier revisions are not comparable. Every constant is hand-set.
+
+- **Faults:** the reward averages the weighted mean with the worst of beat, loudness and bass.
+- **Beat:** full marks up to 10 ms and none from 35 ms. Alignment now uses the low and full bands together.
+- **Loudness:** rises lose marks faster than falls.
+- **Stretch:** no penalty up to 5%, then down to half marks at 8%.
+- **Harmony:** half weight, because key labels are unreliable.
+- **Taste:** a half-weight bonus for hearing the next song before the bass swap, capped at four bars.
+- **Removed from the reward:** phrase, activity and masking. They are still reported.
+- **Missing:** style similarity and vocal clashes.
+
 ## Open problems
 
 - The bar started on the wrong beat for 9 of 40 synthetic tracks. Check real tracks too.

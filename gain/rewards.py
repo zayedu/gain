@@ -7,22 +7,20 @@ from .mixer import bass_power, gain_db, render_transition
 from .policy import State, check, harmony, region
 from .transitions import SR, Action, tease_gains
 
-# Equal importance by default. Diagnostics with no controllable variance are excluded.
-WEIGHTS = dict.fromkeys(
-    (
-        "beat",
-        "phrase",
-        "harmony",
-        "continuity",
-        "loudness",
-        "masking",
-        "bass",
-        "stretch",
-        "trajectory",
-        "activity",
-    ),
-    1.0,
-)
+# Hand-set, not fitted to listeners. Phrase and activity barely vary among legal actions.
+# Masking ignores the blend. Key labels are unreliable, so harmony counts for half.
+WEIGHTS = {
+    "beat": 1.0,
+    "loudness": 1.0,
+    "bass": 1.0,
+    "continuity": 1.0,
+    "trajectory": 1.0,
+    "stretch": 1.0,
+    "harmony": 0.5,
+    "taste": 0.5,
+}
+# The worst of these is half of the reward, so good parts cannot hide an audible fault.
+FAULTS = ("beat", "loudness", "bass")
 
 # Chosen on synthetic house tracks. Zero means unrelated bass, one means identical bass.
 COHERENCE = 0.5
@@ -43,7 +41,9 @@ def aggregate(components, weights=None):
         or not sum(w.values())
     ):
         raise ValueError("Use nonnegative finite weights with a positive total")
-    return float(sum(components[k] * v for k, v in w.items()) / sum(w.values()))
+    mean = sum(components[k] * v for k, v in w.items()) / sum(w.values())
+    faults = [components[k] for k in FAULTS if w.get(k)]
+    return float((mean + min(faults)) / 2 if faults else mean)
 
 
 def invalid(repeated=False):
@@ -69,23 +69,26 @@ def levels(track, cue, bars):
     return 10 ** ((db + track.lufs + gain_db(track)) / 10)[:, None] * np.array(track.bands[part])
 
 
-def predict(a, b, act: Action):
-    """Estimate bass changes and endpoint loudness change in dB from bar features."""
+def blend(a, b, act: Action):
+    """Return source power and power gain for both songs, by bar and by band."""
     n = act.transition_bars
     t = (np.arange(n) + 0.5) / n
-    # Rows are bars, columns are low, mid and high power gains.
-    x_gain = np.repeat(np.cos(t * np.pi / 2)[:, None] ** 2, 3, axis=1)
-    y_gain = np.repeat(np.sin(t * np.pi / 2)[:, None] ** 2, 3, axis=1)
+    left, right = np.cos(t * np.pi / 2), np.sin(t * np.pi / 2)
+    if act.style == "tease":
+        left, right = tease_gains(t, act.bass_swap_bar / n)
+    x_gain, y_gain = (np.repeat(g[:, None] ** 2, 3, axis=1) for g in (left, right))
     if act.style in ("bass_swap", "tease"):
-        if act.style == "tease":
-            left, right = tease_gains(t, act.bass_swap_bar / n)
-            x_gain, y_gain = (np.repeat(g[:, None] ** 2, 3, axis=1) for g in (left, right))
         swap = np.clip((t - act.bass_swap_bar / n) * n * 4 + 0.5, 0, 1)
         x_gain[:, 0], y_gain[:, 0] = (1 - swap) ** 2, swap**2
     elif act.style == "filter":
         x_gain[:, 0] *= (1 - t) ** 2
         y_gain[:, 2] *= t**2
-    source_x, source_y = levels(a, act.outgoing_bar, n), levels(b, act.incoming_bar, n)
+    return levels(a, act.outgoing_bar, n), levels(b, act.incoming_bar, n), x_gain, y_gain
+
+
+def predict(a, b, act: Action):
+    """Estimate bass changes and endpoint loudness change in dB from bar features."""
+    source_x, source_y, x_gain, y_gain = blend(a, b, act)
     x, y = source_x * x_gain, source_y * y_gain
     out = x + y
     # Beat-matched kicks partly add in amplitude, unlike unrelated material.
@@ -94,6 +97,24 @@ def predict(a, b, act: Action):
     heard = out @ [0.7, 1.0, 2.5] + 1e-10
     bass = bass_changes(out[:, 0], source_x[:, 0], source_y[:, 0])
     return bass, float(10 * np.log10(heard[-1] / heard[0]))
+
+
+def early_taste(a, b, act: Action):
+    """Score how clearly the next song is heard before it takes over the bass, up to four bars.
+
+    Quiet intros count for less: each bar is weighted by its rank within the next song.
+    """
+    source_x, source_y, x_gain, y_gain = blend(a, b, act)
+    x, y = (source_x * x_gain)[:, 1:], (source_y * y_gain)[:, 1:]
+    ratio = 10 * np.log10((y + 1e-9) / (x + 1e-9)).max(1)
+    whole = np.sort(levels(b, 0, b.bars)[:, 1:].sum(1))
+    rank = np.searchsorted(whole, source_y[:, 1:].sum(1), "right") / len(whole)
+    before = y_gain[:, 0] < x_gain[:, 0]
+    return float(min(1, (np.clip((ratio + 15) / 10, 0, 1) * rank)[before].sum() / 4))
+
+
+def ramp(value, good, bad):
+    return float(np.clip((bad - value) / (bad - good), 0, 1))
 
 
 def evaluate(s: State, action: Action, render=False, weights=None):
@@ -134,15 +155,16 @@ def evaluate(s: State, action: Action, render=False, weights=None):
     c = {
         "valid": 1.0,
         "novel": 1.0,
-        "beat": 0.5 if lag is None else max(0.0, 1 - lag / 50),
+        "beat": 0.5 if lag is None else ramp(lag, 10, 35),
         "downbeat": 1.0,
         "phrase": 0.5 * ((i in a.phrases) + (j in b.phrases)),
         "harmony": harmony(a, b),
         "continuity": 1 - abs(e - f),
-        "loudness": max(0.0, 1 - abs(delta) / 6),
+        "loudness": ramp(delta, 1, 5) if delta > 0 else ramp(-delta, 1, 8),
         "masking": 1 - float(x[1:] @ y[1:]),
         "bass": 1 - float(np.clip(max(bass) / 6, 0, 1)),
-        "stretch": max(0.0, 1 - max(abs(r - 1) for r in speeds) / 0.08),
+        "stretch": 0.5 + 0.5 * ramp(max(abs(r - 1) for r in speeds), 0.05, 0.08),
+        "taste": early_taste(a, b, action),
         "clipping": float((metrics["unprotected_peak"] or 0) <= 1),
         "trajectory": 1 - err,
         "activity": float(min(e, f) > 0.08),

@@ -5,7 +5,7 @@ import numpy as np
 import soundfile as sf
 from pedalboard import time_stretch
 
-from .analysis import Track, loudness, resample
+from .analysis import Track, kick_profile, loudness, resample
 from .transitions import SR, Action, crossfade, filtered, protect
 
 
@@ -57,18 +57,8 @@ def _window(identity, path, start, bpm, frames, sr, source_bpm, db):
 
 
 def beat_profile(x, bpm):
-    """Average low-frequency attack strength at each millisecond of the beat."""
-    mono = abs(filtered(x, 150, "lowpass")).mean(axis=1)
-    level = mono[: len(mono) // 44 * 44].reshape(-1, 44).mean(1)
-    attack = np.maximum(0, np.diff(level, prepend=level[:1]))
-    beat = 60 * SR / bpm / 44
-    size = round(beat)
-    position = (np.arange(len(attack)) / beat % 1 * size).astype(int)
-    totals = np.bincount(position, weights=attack, minlength=size)
-    profile = totals / np.maximum(np.bincount(position, minlength=size), 1)
-    # Smooth across the beat boundary, then normalize for correlation.
-    profile = np.convolve(np.r_[profile[-10:], profile, profile[:10]], np.hanning(9), "same")
-    profile = profile[10:-10] - profile.mean()
+    profile = np.sqrt(kick_profile(resample(x.mean(axis=1), SR, 8000), 60 / bpm))
+    profile -= profile.mean()
     return profile / (np.linalg.norm(profile) + 1e-12)
 
 
@@ -78,7 +68,7 @@ def measure_alignment(x, y, bpm):
     a, b = beat_profile(x, bpm), beat_profile(y, bpm)
     match = np.fft.irfft(np.fft.rfft(a).conj() * np.fft.rfft(b), len(a))
     lag = int(match.argmax())
-    return min(lag, len(a) - lag) * 44000 / SR if match[lag] > 0.5 else None
+    return float(min(lag, len(a) - lag)) if match[lag] > 0.5 else None
 
 
 def bass_power(audio, bars):
