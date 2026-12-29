@@ -12,7 +12,7 @@ from .rewards import evaluate
 from .transitions import Action
 
 SPLITS = ("train", "validation", "test")
-SOURCES = {"human", "estimated", "synthetic", "heuristic", "preference", "metadata"}
+SOURCES = {"human", "estimated", "synthetic", "heuristic", "rendered", "preference", "metadata"}
 
 
 def dump(path: Path, rows):
@@ -177,6 +177,12 @@ def measure(row):
     s = restore(row)
     results = [evaluate(s, Action(**a), True) for a in row["observation"]["actions"]]
     return row | {"rewards": [{"value": r.value, "components": r.components} for r in results]}
+
+
+def best(row):
+    # Label with the highest measured reward. This is a proxy optimum, not an expert choice.
+    i = max(range(len(row["rewards"])), key=lambda i: row["rewards"][i]["value"])
+    return row | {"source": "rendered", "answer": row["observation"]["actions"][i]}
 
 
 def measure_all(rows, workers=None):

@@ -118,7 +118,9 @@ def configure_mix(p, name):
 
 def configure_data(commands):
     p = commands.add_parser("data", help="prepare, import, split, validate or measure JSONL")
-    p.add_argument("operation", choices=["prepare", "import", "split", "validate", "measure"])
+    p.add_argument(
+        "operation", choices=["prepare", "import", "split", "validate", "measure", "best"]
+    )
     p.add_argument("path", type=Path)
     p.add_argument("--output", type=Path, default=Path("data"))
     p.add_argument("--format", choices=["djmix", "raveform"], default="raveform")
@@ -154,7 +156,7 @@ def run(args):
 
         return experiment(args)
     if args.cmd == "data":
-        from .data import dump, imported, load, measure_all, prepare, split, summary, validate
+        from .data import best, dump, imported, load, measure_all, prepare, split, summary, validate
 
         if args.operation == "prepare":
             return prepare(args.path, args.output, args.seed, args.vibe)
@@ -165,6 +167,9 @@ def run(args):
         rows = load(args.path)
         if args.operation == "measure":
             rows = list(measure_all(rows))
+            dump(args.output / args.path.name, rows)
+        if args.operation == "best":
+            rows = [best(row) for row in rows]
             dump(args.output / args.path.name, rows)
         if args.operation == "split":
             parts = split(rows, args.seed)

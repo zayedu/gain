@@ -30,7 +30,7 @@ gain data split data/raw/djmix.jsonl --seed 7 --output data/partitions
 
 Each import writes one file named after the dataset in the output directory. Use separate output directories for different annotation files. Raveform also accepts mixes or tracks JSONL, track beat JSON, structure JSON and individual human beat CSV files. Imported rows retain the original annotation, filename, dataset, license, known IDs and provenance. Some large connected datasets cannot be split without discarding links. The splitter rejects fewer than three disjoint groups.
 
-Each JSONL line is one object. Use `source` from `human`, `estimated`, `synthetic`, `heuristic`, `metadata` or `preference`. Include all exposed track IDs in `tracks`, including negatives and history. Optional `artists` and `mix` join related rows into the same partition. Local preparation partitions byte-identical files before generating candidates. It cannot recognize alternate encodings, artists or remasters by itself. Supply canonical IDs and artist groups when available.
+Each JSONL line is one object. Use `source` from `human`, `estimated`, `synthetic`, `heuristic`, `rendered`, `metadata` or `preference`. Include all exposed track IDs in `tracks`, including negatives and history. Optional `artists` and `mix` join related rows into the same partition. Local preparation partitions byte-identical files before generating candidates. It cannot recognize alternate encodings, artists or remasters by itself. Supply canonical IDs and artist groups when available.
 
 | Row type | Additional fields |
 | --- | --- |

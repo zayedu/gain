@@ -4,6 +4,7 @@ import pytest
 
 from examples.pulses import pulse
 from gain.data import (
+    best,
     demonstrations,
     disjoint,
     episode,
@@ -16,6 +17,7 @@ from gain.data import (
     validate,
 )
 from gain.environment import Episode
+from gain.transitions import Action
 
 
 def test_roundtrip(pair):
@@ -66,6 +68,8 @@ def test_measured_rewards_replay_without_audio(pair):
         expected = Episode(live.state, 1, True).step(action)[0].value
         assert replay.step(action)[0].value == pytest.approx(expected)
     assert replay.step(None)[0].value == -1
+    top = max(r["value"] for r in row["rewards"])
+    assert replay.step(Action(**best(row)["answer"]))[0].value == top
     with pytest.raises(ValueError, match="one measured reward"):
         validate(row | {"rewards": row["rewards"][:1]})
 
