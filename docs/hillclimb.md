@@ -122,6 +122,22 @@ Fixed on 2026-12-28, before any policy was scored on the larger validation set o
 - **Confirmation:** score that configuration once on test. The claim holds only if the 95% interval of the paired difference excludes zero.
 - **Limit:** passing shows a gain on an engineered reward. Only blind listening can show that the mixes sound better.
 
+## RL results on the first 25 validation situations
+
+Scores use the 0 to 100 scale above. Intervals resample 6 artists. Each trained row is one seed, so none meets the success criterion.
+
+| Policy | Score | 95% interval |
+|---|---:|---|
+| Best-action SFT 20, then RL 20, with effects, seed 8 | 69.9 | 64.3 to 74.1 |
+| Simulator argmax | 65.4 | 44.7 to 78.0 |
+| Heuristic | 57.1 | 52.0 to 63.3 |
+| Best-action SFT 20, without effects | 56.2 | 50.4 to 67.3 |
+| Seed 8 before RL | 51.8 | 8.7 to 74.0 |
+| Heuristic SFT 5, then RL 20, without effects | 49.1 | 36.8 to 57.1 |
+| Heuristic SFT 20 | 39.4 | 13.0 to 60.6 |
+
+Paired leads for seed 8 after RL: +4.6 over simulator argmax (-5.2 to +20.3), +12.8 over the heuristic (+4.5 to +19.9), and +18.2 over its own warm-up (-0.8 to +54.4). The lead over the heuristic comes mainly from the bass component (0.804 against 0.639). No listener has judged that component.
+
 ## Open problems
 
 - The bar started on the wrong beat for 9 of 40 synthetic tracks. Check real tracks too.
