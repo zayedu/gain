@@ -82,7 +82,9 @@ The second command submits a remote run. It sends structured observations and he
 
 ## Evidence and development
 
-On six synthetic situations, the rendered reward averaged 0.8392 for the heuristic and 0.8247 for seeded random selection. The paired interval included zero. The [smoke-test results](docs/results.md) cover DSP and local training primitives. There are no human quality results or remote training results. [Research notes](docs/research.md) link the source projects, datasets and papers.
+On six synthetic situations, the rendered reward averaged 0.8392 for the heuristic and 0.8247 for seeded random selection. The paired interval included zero.
+
+In a separate free-tier Tinker run, Inkling 2 Mini matched both heuristic validation labels after two LoRA updates. Its rendered reward was lower than the base model's on those two cases. The [smoke-test results](docs/results.md) cover the response limit, training metrics and limitations. Human listening quality remains untested. [Research notes](docs/research.md) link the source projects, datasets and papers.
 
 ```sh
 uv run --all-extras ruff format --check .

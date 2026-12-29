@@ -1,4 +1,6 @@
-# Local smoke tests
+# Smoke tests
+
+## Local audio and policy checks
 
 Apple Silicon, Python 3.12, seed 0. The six generated files contain steady pulse trains plus isolated sine tones. No songs, listening votes or learned policies were used.
 
@@ -25,4 +27,30 @@ The difference was +0.0145 with a descriptive paired bootstrap 95% interval of [
 
 The first simulator diluted bass overlap by transition length. Removing that component changed both held-out winners. We changed it to a fixed swap penalty and measured low-frequency buildup from rendered bars. Across 22 shortlisted actions on the two test tracks, mean absolute score error was 0.0227 and Pearson correlation was −0.336. Several components had zero variance. Small aggregate errors can still reverse rankings. Use rendered measurements and listening tests before optimizing this proxy.
 
-The public DJ Mix Dataset metadata importer processed 5,040 mixes and 63,038 distinct non-null track IDs. Raveform checks used schema fixtures. Local Tinker checks exercised official tokenization, loss masks, group centering, zero-variance skipping, DPO gradients and native DMel encoding. A two-case Inkling-Small dry run estimated at most $0.0211 across all three modalities at the checked rates. There was no remote sampling, optimizer update, human evaluation or charge.
+The public DJ Mix Dataset metadata importer processed 5,040 mixes and 63,038 distinct non-null track IDs. Raveform checks used schema fixtures. Local Tinker checks exercised official tokenization, loss masks, group centering, zero-variance skipping, DPO gradients and native DMel encoding. A two-case Inkling-Small dry run estimated at most $0.0211 across all three modalities with the original 512-token response limit. Run a new estimate before using the higher limit.
+
+## Inkling 2 Mini on Tinker
+
+Gain ran supervised fine-tuning on `thinkingmachines/Inkling-2-Mini:peft:65536:free`. The input consisted of structured features and legal actions derived from the six synthetic tracks above. The recordings stayed local. Each split contained two distinct tracks. Each validation case had 11 actions for a single possible next track. This tests cue, duration and style selection. It cannot test which track to play next.
+
+Each run started from the base model and used two rank-16 LoRA updates, one heuristic demonstration per update, Adam with learning rate 0.00001 and seed 0. Validation used temperature zero, one sample per case, no retries and no fallback. We also sampled the untrained model with identical validation prompts and sampling settings.
+
+With the original 512-token limit, both models used the entire budget on both cases and returned zero legal actions. Increasing the limit to 4,096 allowed the base model to complete both decisions in 1,873 and 4,035 tokens. [Inkling's effort setting](https://tinker-docs.thinkingmachines.ai/cookbook/inkling/thinking-effort/) influences reasoning length even when set to zero. It cannot enforce a fixed response length.
+
+| Model at 4,096 tokens | Legal decisions | Exact heuristic matches | Mean generated tokens | Mean rendered reward |
+| --- | ---: | ---: | ---: | ---: |
+| Base | 2/2 | 0/2 | 2,954 | 0.8523 |
+| Two SFT updates | 2/2 | 2/2 | 2,634 | 0.8083 |
+
+The repeat run logged training losses of 0.5453 and 0.5369 on different examples and mean validation loss of 0.5149. Neither validation sample was truncated. The fine-tuned model copied both heuristic decisions, which scored lower on the rendered proxy than the base model's choices. The heuristic and reward use different objectives. Two synthetic cases cannot establish an improvement in musical quality or generalization.
+
+Both runs used the free model with a zero-dollar token budget. Gain estimated $0.00 for training and sampling. Persistent checkpoints were disabled. No human feedback or test-set labels were used in training.
+
+To repeat the SFT run after generating the pulse files, use the same split seed and a local credential file. This command submits work to Tinker.
+
+```sh
+gain data prepare data/pulses --output data/smoke --seed 0
+uv run --extra train --env-file .env.tinker gain train sft \
+    --dataset data/smoke/train.jsonl --validation data/smoke/validation.jsonl \
+    --steps 2 --seed 0 --budget-usd 0 --log runs/smoke/sft.jsonl
+```
