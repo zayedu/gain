@@ -76,6 +76,10 @@ Real tracks with the corrected bass reward, workflow run 52443566802:
 | Best rendered action | 25/25 | 0.9045 | +0.0337 [+0.0231, +0.0459] |
 | Untrained model | 5/25 | 0.8668 | −0.0040 [−0.0088, +0.0000], mostly fallback |
 | 20 SFT updates on heuristic labels, batch 8, rate 1e-4, seed 7 | 25/25 | 0.8569 | −0.0139 [−0.0321, +0.0030] |
+| 20 SFT updates on best rendered actions, batch 8, rate 1e-4, seed 7 | 25/25 | 0.8701 | −0.0007 [−0.0160, +0.0135] |
+| Simulator argmax, no language model | 25/25 | 0.8773 | +0.0065 [−0.0050, +0.0181] |
+
+Both trained rows used the narrower observation. The best-action model copied the heuristic in 28% of cases. Simulator argmax comes from workflow run 52446379857, whose actions and rewards match the earlier run.
 
 Filter transitions are now the best rendered action in 2 of 82 training cases, down from 27.
 
