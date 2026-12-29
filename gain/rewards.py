@@ -49,6 +49,16 @@ def invalid(repeated=False):
     return Reward(-1.0, {"valid": 0.0, "novel": float(not repeated)}, {})
 
 
+def bass_changes(low):
+    """Return buildup above the louder endpoint bar and dropout below the quieter one, in dB."""
+    low = np.asarray(low) + 1e-10
+    ends = low[0], low[-1]
+    return (
+        float(10 * np.log10(low[1:-1].max() / max(ends))),
+        float(10 * np.log10(min(ends) / low[1:-1].min())),
+    )
+
+
 def levels(track, cue, bars):
     # Undo the energy feature to recover normalized low, mid and high power per bar.
     part = slice(cue, cue + bars)
@@ -57,7 +67,7 @@ def levels(track, cue, bars):
 
 
 def predict(a, b, act: Action):
-    """Estimate bass buildup in dB and endpoint loudness change from bar features."""
+    """Estimate bass changes and endpoint loudness change in dB from bar features."""
     n = act.transition_bars
     t = (np.arange(n) + 0.5) / n
     # Rows are bars, columns are low, mid and high power gains.
@@ -73,13 +83,9 @@ def predict(a, b, act: Action):
     out = x + y
     # Beat-matched kicks partly add in amplitude, unlike unrelated material.
     out[:, 0] += 2 * COHERENCE * np.sqrt(x[:, 0] * y[:, 0])
-    low = out[:, 0] + 1e-10
     # Approximate K-weighting, which favors treble over sub-bass.
     heard = out @ [0.7, 1.0, 2.5] + 1e-10
-    return (
-        float(10 * np.log10(low[1:-1].max() / max(low[0], low[-1]))),
-        float(10 * np.log10(heard[-1] / heard[0])),
-    )
+    return bass_changes(out[:, 0]), float(10 * np.log10(heard[-1] / heard[0]))
 
 
 def evaluate(s: State, action: Action, render=False, weights=None):
@@ -92,7 +98,7 @@ def evaluate(s: State, action: Action, render=False, weights=None):
     e, x = region(a, i, n)
     f, y = region(b, j, n)
     speeds = [s.bpm / t.bpm for t in (a, b)]
-    excess_db, delta = predict(a, b, action)
+    bass, delta = predict(a, b, action)
     err = abs(region(b, j, min(b.bars - j, n + 8))[0] - s.target)
     metrics = {
         "loudness_delta_lu": delta,
@@ -107,20 +113,16 @@ def evaluate(s: State, action: Action, render=False, weights=None):
         window = min(len(audio) // 2, SR * 2)
         start, end = (loudness(part, SR) for part in (audio[:window], audio[-window:]))
         delta = 30.0 if None in (start, end) else end - start
-        # Compare the loudest interior bar with the louder endpoint bar.
-        # This observes buildup in the output, including phase cancellation.
+        # Measuring the output includes phase cancellation between the decks.
         low = filtered(audio, 180, "lowpass")
-        powers = np.array([np.mean(bar**2) for bar in np.array_split(low, n)])
-        excess_db = float(
-            10 * np.log10((max(powers[1:-1]) + 1e-10) / (max(powers[0], powers[-1]) + 1e-10))
-        )
+        bass = bass_changes([np.mean(bar**2) for bar in np.array_split(low, n)])
         metrics.update(
             beat_error_ms=report["beat_error_ms"],
             loudness_delta_lu=delta,
             unprotected_peak=report["unprotected_peak"],
             peak=report["peak"],
         )
-    metrics["bass_buildup_db"] = excess_db
+    metrics["bass_buildup_db"], metrics["bass_dropout_db"] = bass
     lag = metrics["beat_error_ms"]
     c = {
         "valid": 1.0,
@@ -132,7 +134,7 @@ def evaluate(s: State, action: Action, render=False, weights=None):
         "continuity": 1 - abs(e - f),
         "loudness": max(0.0, 1 - abs(delta) / 6),
         "masking": 1 - float(x[1:] @ y[1:]),
-        "bass": 1 - float(np.clip(excess_db / 6, 0, 1)),
+        "bass": 1 - float(np.clip(max(bass) / 6, 0, 1)),
         "stretch": max(0.0, 1 - max(abs(r - 1) for r in speeds) / 0.08),
         "clipping": float((metrics["unprotected_peak"] or 0) <= 1),
         "trajectory": 1 - err,

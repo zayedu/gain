@@ -74,7 +74,7 @@ Every legal transition has components in [0, 1]. Invalid actions terminate the e
 | Continuity, trajectory | One minus absolute difference of normalized bar activity across decks, or between incoming activity and the desired curve. Activity combines RMS relative to track loudness with flux. |
 | Loudness | One minus absolute LU difference divided by six, floored at zero. Simulation estimates the first and last bar from cached band power. Rendering compares the first and last two seconds. |
 | Masking | One minus the dot product of mid and high spectral power shares. Bands split at 180 and 3,000 Hz. |
-| Bass | Low-frequency power buildup from 0 to 6 dB above the louder endpoint bar. Rendering measures low-passed audio. Simulation applies the fade gains to cached band power and assumes partly coherent kicks. |
+| Bass | The larger of low-frequency buildup above the louder endpoint bar and dropout below the quieter one, scored from 0 to 6 dB. Rendering measures low-passed audio. Simulation applies the fade gains to cached band power and assumes partly coherent kicks. |
 | Stretch | One minus the larger relative speed change divided by 0.08. |
 | Activity | Both cue windows must exceed 0.08 mean activity for this point. |
 

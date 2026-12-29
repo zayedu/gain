@@ -35,15 +35,11 @@ for split in validation test train; do gain data measure data/fma/raw/$split.jso
 
 In a cloud session the key may be added to requests by a proxy, with a placeholder in `TINKER_API_KEY`. Check access with one short free run before queueing several. If it is rejected, stop and ask the user. Do not look for the key elsewhere.
 
-## In flight
+## Status
 
-Started from a laptop on 2026-12-28, all with rate 1e-4, batch 8 and seed 7 on the real tracks. Their results will be pushed to this file. Do not repeat them unless they are still missing after a few hours.
+The search continues in the original laptop session. Do not start a second loop without checking with the user.
 
-- `sft-heuristic`: 20 SFT updates on heuristic labels.
-- `sft-best`: 20 SFT updates on best rendered actions.
-- `rl-a`: 5 SFT updates, then 20 RL updates with group size 8.
-
-Work that does not overlap: check reward sensitivity to filter transitions, improve downbeat and key estimation, and prepare more seeds.
+The bass reward changed on 2026-12-28. It used to penalize buildup only, so it favored transitions that thin out the bass. With track, cues and length held fixed, filter transitions beat bass swaps by 0.07 on that component. It now penalizes dropouts too. Artifacts from workflow run 52441255886 predate the change, and so do the real-track scores below. Two runs trained on the old reward, `sft-best` and `rl-a`, were stopped before their first result.
 
 ## One experiment
 
