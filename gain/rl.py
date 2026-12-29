@@ -2,9 +2,8 @@ from dataclasses import replace
 
 import numpy as np
 
-from .data import restore
-from .environment import Episode
-from .inkling import messages, parse_action, prompt, reply, sample
+from .data import episode
+from .inkling import collect, messages, parse_action, prompt, reply, sample, submit
 
 
 def training_batch(paths):
@@ -36,14 +35,19 @@ def training_batch(paths):
 
 
 def rollout(client, r, row, budget, group_size, seed, rendered, limit=1, weights=None):
-    state = restore(row)
+    start = episode(row, limit, rendered)
     first_context, first_parser = prompt(r, messages(row["observation"]))
     sampler = client.save_weights_and_get_sampling_client().result()
-    sequences = sample(sampler, r, first_context, budget, seed, group_size, 1.0)
+    # A seeded request returns identical copies when num_samples exceeds one.
+    pending = [
+        submit(sampler, r, first_context, budget, seed * 1000 + i, temperature=1.0)
+        for i in range(group_size)
+    ]
+    sequences = [seq for future in pending for seq in collect(future, budget)]
     paths = []
     results = []
     for idx, seq in enumerate(sequences):
-        env = Episode(state, limit=limit, rendered=rendered)
+        env = replace(start)
         path = []
         context, parser = first_context, first_parser
         while True:
@@ -57,7 +61,15 @@ def rollout(client, r, row, budget, group_size, seed, rendered, limit=1, weights
             if done:
                 break
             context, parser = prompt(r, messages(env.observe()))
-            [seq] = sample(sampler, r, context, budget, seed + idx * limit + env.steps, 1, 1.0)
+            [seq] = sample(
+                sampler,
+                r,
+                context,
+                budget,
+                seed * 1000 + group_size + idx * limit + env.steps,
+                1,
+                1.0,
+            )
         paths.append(path)
     rewards = [sum(step[2] for step in path) for path in paths]
     batch = training_batch(paths)

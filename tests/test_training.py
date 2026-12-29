@@ -82,3 +82,29 @@ def test_truncated_validation_is_counted_without_parsing(monkeypatch):
     assert scores["truncated"] == len(cases) == 1
     assert scores["reply_tokens"] == MAX_REPLY
     assert scores["legal"] == scores["structured"] == 0
+
+
+def test_rollout_requests_distinct_seeds(monkeypatch):
+    from concurrent.futures import Future
+
+    from gain import rl
+    from gain.inkling import Budget
+
+    class Submitted(Exception):
+        pass
+
+    def collect(*_):
+        raise Submitted
+
+    seeds = []
+    future = Future()
+    future.set_result(None)
+    client = SimpleNamespace(save_weights_and_get_sampling_client=lambda: future)
+    monkeypatch.setattr(rl, "episode", lambda *_: None)
+    monkeypatch.setattr(rl, "submit", lambda *args, **_: seeds.append(args[4]))
+    monkeypatch.setattr(rl, "collect", collect)
+    row = {"observation": {"actions": []}}
+    for step in (0, 1):
+        with pytest.raises(Submitted):
+            rl.rollout(client, renderer(FREE), row, Budget(), 4, step, False)
+    assert len(set(seeds)) == len(seeds) == 8

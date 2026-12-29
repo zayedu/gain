@@ -4,7 +4,7 @@ import sys
 
 import numpy as np
 
-from .data import disjoint, load, restore
+from .data import disjoint, episode, load, restore
 from .inkling import (
     MAX_REPLY,
     Budget,
@@ -89,7 +89,9 @@ def validate(client, r, rows, budget, seed):
             # malformed model replies.
             if "actions" in obs:
                 metrics["action"] = act.model_dump()
-                if "paths" in row:
+                if "rewards" in row:
+                    metrics["rendered_reward"] = episode(row).step(act)[0].value
+                elif "paths" in row:
                     metrics["rendered_reward"] = evaluate(restore(row), act, True).value
         results.append(metrics)
     # The reward averages legal decisions only. Compare it alongside the legal fraction.
@@ -104,10 +106,7 @@ def workload(method, rows, r, group, validation, limit=1, weights=None):
             raise ValueError("Raw annotations require a curated observation and task label first")
         obs = row["observation"]
         if method == "rl":
-            from .environment import Episode
-
-            state = restore(row)
-            env = Episode(state, limit=limit)
+            env = episode(row, limit)
             while True:
                 if not env.actions:
                     raise ValueError("No valid environment action")

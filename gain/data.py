@@ -2,11 +2,13 @@ import csv
 import json
 import random
 from collections import Counter, defaultdict
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-from .environment import Episode, situations
+from .environment import Episode, Replay, situations
 from .library import inspect, scan
 from .policy import State, score
+from .rewards import evaluate
 from .transitions import Action
 
 SPLITS = ("train", "validation", "test")
@@ -43,6 +45,8 @@ def validate(row):
             for key in ("answer", "chosen", "rejected"):
                 if key in row and Action.model_validate(row[key]) not in options:
                     raise ValueError("Label is outside candidate list")
+            if "rewards" in row and len(row["rewards"]) != len(options):
+                raise ValueError("Expected one measured reward per action")
         if "chosen" in row and (
             row["source"] != "preference"
             or row.get("purpose") != "train"
@@ -162,6 +166,24 @@ def restore(row):
     return s
 
 
+def episode(row, limit=1, rendered=False):
+    if "rewards" in row and limit == 1:
+        actions = [Action.model_validate(a) for a in row["observation"]["actions"]]
+        return Replay(actions, row["rewards"])
+    return Episode(restore(row), limit, rendered)
+
+
+def measure(row):
+    s = restore(row)
+    results = [evaluate(s, Action(**a), True) for a in row["observation"]["actions"]]
+    return row | {"rewards": [{"value": r.value, "components": r.components} for r in results]}
+
+
+def measure_all(rows, workers=None):
+    with ProcessPoolExecutor(workers) as pool:
+        yield from pool.map(measure, rows)
+
+
 def demonstrations(tracks, vibe="", curve="rise"):
     for s in situations(tracks, vibe, curve):
         options = Episode(s).actions
@@ -171,14 +193,31 @@ def demonstrations(tracks, vibe="", curve="rise"):
 
 def prepare(folder: Path, output: Path, seed: int, vibe="", curve="rise"):
     tracks = scan(folder)
-    ids = sorted(tracks)
-    if len(ids) < 6:
+    if len(tracks) < 6:
         raise ValueError("Need at least six distinct tracks for three two-track splits")
-    random.Random(seed).shuffle(ids)
-    n = max(2, round(0.15 * len(ids)))
+    # An optional metadata.jsonl with file_name and artist keeps artists in one split.
+    listing = folder / "metadata.jsonl"
+    names = {
+        str((folder / r["file_name"]).resolve()): r["artist"]
+        for r in (read_records(listing) if listing.exists() else [])
+    }
+    artists = {k: names[t.path] for k, t in tracks.items() if t.path in names}
+    groups = defaultdict(list)
+    for k in sorted(tracks):
+        groups[artists.get(k, k).casefold()].append(k)
+    blocks = list(groups.values())
+    random.Random(seed).shuffle(blocks)
+    n = max(2, round(0.15 * len(tracks)))
+    subsets = {label: [] for label in SPLITS}
+    for block in blocks:
+        label = next((x for x in ("validation", "test") if len(subsets[x]) < n), "train")
+        subsets[label].extend(block)
     parts = {}
-    for label, subset in zip(SPLITS, (ids[2 * n :], ids[:n], ids[n : 2 * n]), strict=True):
+    for label, subset in subsets.items():
         rows = list(demonstrations({k: tracks[k] for k in subset}, vibe, curve))
+        for row in rows:
+            if known := sorted({artists[k] for k in row["tracks"] if k in artists}):
+                row["artists"] = known
         if not rows:
             raise ValueError(
                 f"No compatible pairs for {label}. Try a larger library or another seed."

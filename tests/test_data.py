@@ -2,7 +2,20 @@ import json
 
 import pytest
 
-from gain.data import demonstrations, disjoint, imported, restore, split, validate
+from examples.pulses import pulse
+from gain.data import (
+    demonstrations,
+    disjoint,
+    episode,
+    imported,
+    load,
+    measure,
+    prepare,
+    restore,
+    split,
+    validate,
+)
+from gain.environment import Episode
 
 
 def test_roundtrip(pair):
@@ -42,3 +55,30 @@ def test_raveform_human_beats(tmp_path):
     path.write_text('[{"id":"ABC","sections":[{"start":0,"end":8,"name":"intro"}]}]')
     [row] = imported(path, "raveform")
     assert row["source"] == "human" and row["license"] == "CC-BY-4.0"
+
+
+def test_measured_rewards_replay_without_audio(pair):
+    row = next(demonstrations({t.id: t for t in pair}))
+    live = episode(row, rendered=True)
+    row = validate(measure(row)) | {"paths": {}}
+    replay = episode(row)
+    for action in replay.actions:
+        expected = Episode(live.state, 1, True).step(action)[0].value
+        assert replay.step(action)[0].value == pytest.approx(expected)
+    assert replay.step(None)[0].value == -1
+    with pytest.raises(ValueError, match="one measured reward"):
+        validate(row | {"rewards": row["rewards"][:1]})
+
+
+def test_prepare_keeps_artists_together(tmp_path):
+    music = tmp_path / "music"
+    music.mkdir()
+    listing = []
+    for i in range(8):
+        pulse(music / f"{i}.wav", 120 + i % 4, hz=300 + 40 * i)
+        listing.append({"file_name": f"{i}.wav", "artist": f"artist {i // 2}"})
+    (music / "metadata.jsonl").write_text("\n".join(map(json.dumps, listing)))
+    prepare(music, tmp_path / "out", 0)
+    parts = [load(tmp_path / "out" / f"{x}.jsonl") for x in ("train", "validation", "test")]
+    disjoint(*parts)
+    assert all(row["artists"] for part in parts for row in part)

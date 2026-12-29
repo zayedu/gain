@@ -1,0 +1,29 @@
+name: Measure FMA tracks
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      OMP_NUM_THREADS: 1
+      OPENBLAS_NUM_THREADS: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --no-dev
+      - run: uv run --no-sync --with huggingface_hub python examples/fma.py data/fma
+      - run: uv run --no-sync gain data prepare data/fma --seed 7 --output data/raw
+      - run: |
+          for split in validation test train; do
+            time uv run --no-sync gain data measure data/raw/$split.jsonl --output data/measured
+          done
+      # Upload derived features and attribution. Recordings stay on the runner.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fma
+          retention-days: 3
+          path: |
+            data/measured/*.jsonl
+            data/fma/*.jsonl

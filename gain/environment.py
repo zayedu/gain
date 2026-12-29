@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
 from .policy import State, candidates, observation, shortlist
-from .rewards import Reward, evaluate, invalid
+from .rewards import Reward, aggregate, evaluate, invalid
 from .transitions import Action
 
 
@@ -33,6 +33,20 @@ class Episode:
         self.state = self.state.advance(action)
         self.steps += 1
         return result, not self.actions
+
+
+@dataclass
+class Replay:
+    """Single decision with rendered rewards measured in advance, so it needs no audio."""
+
+    actions: list[Action]
+    rewards: list[dict]
+
+    def step(self, action: Action | None, weights=None) -> tuple[Reward, bool]:
+        if action not in self.actions:
+            return invalid(), True
+        components = self.rewards[self.actions.index(action)]["components"]
+        return Reward(aggregate(components, weights), components, {}), True
 
 
 def situations(tracks, vibe="", curve="rise"):

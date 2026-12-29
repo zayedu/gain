@@ -1,0 +1,79 @@
+"""Fetch CC BY and CC0 house and techno tracks from the Free Music Archive.
+
+Run with `uv run --with huggingface_hub python examples/fma.py data/fma`.
+metadata.jsonl keeps the artist, license and source link needed for attribution.
+"""
+
+import argparse
+import json
+from collections import Counter
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from pathlib import Path
+
+from gain.library import inspect
+
+SOURCES = {
+    "Lucasgitguy-co/FMA-CC-BY-Text-to-Music": "a016b4627b903ee95a44b362fd584810bc903b67",
+    "Lucasgitguy-co/FMA-CC0-Text-to-Music": "c0db247d55ca7fe6c07dfbd7890c95569210aefc",
+}
+
+
+def fetch(repo, name, folder):
+    from huggingface_hub import hf_hub_download
+
+    return Path(
+        hf_hub_download(
+            repo, name, repo_type="dataset", revision=SOURCES[repo], local_dir=folder, token=False
+        )
+    )
+
+
+def select(rows, per_artist=10):
+    counts = Counter()
+    for row in sorted(rows, key=lambda r: r["fma_track_id"]):
+        bpm = row.get("bpm")
+        if (
+            {"House", "Techno"} & set(row["genres"])
+            and 150 <= row["duration_s"] <= 720
+            and (bpm is None or 108 <= bpm <= 142)
+            and counts[row["artist"]] < per_artist
+        ):
+            counts[row["artist"]] += 1
+            yield row
+
+
+def analyzed(path):
+    try:
+        track = inspect(path)
+        return track.summary() | {"phrases": track.phrases}
+    except ValueError as exc:
+        # Unsupported files would stop a library scan. Report and skip them.
+        path.unlink()
+        return {"error": str(exc)}
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--list", action="store_true", help="select without downloading audio")
+    args = parser.parse_args()
+    rows = []
+    for repo in SOURCES:
+        listing = fetch(repo, "metadata.jsonl", args.output / "listing" / repo.split("/")[1])
+        rows += [json.loads(x) | {"source": repo} for x in listing.read_text().splitlines()]
+    rows = list(select(rows))
+    print(len(rows), "tracks by", len({r["artist"] for r in rows}), "artists")
+    if args.list:
+        raise SystemExit
+    with ThreadPoolExecutor(8) as pool:
+        paths = list(pool.map(lambda r: fetch(r["source"], r["file_name"], args.output), rows))
+    with ProcessPoolExecutor() as pool:
+        reports = list(pool.map(analyzed, paths))
+    for label, good in (("metadata.jsonl", True), ("skipped.jsonl", False)):
+        kept = [
+            json.dumps(r | {"analysis": a}, ensure_ascii=False)
+            for r, a in zip(rows, reports, strict=True)
+            if ("error" not in a) == good
+        ]
+        (args.output / label).write_text("".join(x + "\n" for x in kept))
+        print(label, len(kept))

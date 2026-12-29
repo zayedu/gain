@@ -24,6 +24,10 @@ gain data import /path/to/mix0001.align.jsonl --format raveform --output data/ra
 gain data split data/raw/djmix.jsonl --seed 7 --output data/partitions
 ```
 
+`gain data prepare` reads an optional `metadata.jsonl` in the music folder. Each line needs `file_name` and `artist`. It then keeps every artist in one split.
+
+`gain data measure data/train.jsonl --output data/measured` renders every legal action and stores its reward in the row. Single-step training and validation then replay those rewards without the recordings. The [FMA workflow](../.github/workflows/fma.yml) does this on GitHub for 137 openly licensed house and techno tracks chosen by `examples/fma.py`. It uploads features, rewards and attribution, never audio.
+
 Each import writes one file named after the dataset in the output directory. Use separate output directories for different annotation files. Raveform also accepts mixes or tracks JSONL, track beat JSON, structure JSON and individual human beat CSV files. Imported rows retain the original annotation, filename, dataset, license, known IDs and provenance. Some large connected datasets cannot be split without discarding links. The splitter rejects fewer than three disjoint groups.
 
 Each JSONL line is one object. Use `source` from `human`, `estimated`, `synthetic`, `heuristic`, `metadata` or `preference`. Include all exposed track IDs in `tracks`, including negatives and history. Optional `artists` and `mix` join related rows into the same partition. Local preparation partitions byte-identical files before generating candidates. It cannot recognize alternate encodings, artists or remasters by itself. Supply canonical IDs and artist groups when available.
