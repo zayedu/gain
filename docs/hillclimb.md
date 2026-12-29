@@ -124,17 +124,18 @@ Fixed on 2026-12-28, before any policy was scored on the larger validation set o
 
 ## RL results on the first 25 validation situations
 
-Scores use the 0 to 100 scale above. Intervals resample 6 artists. Each trained row is one seed, so none meets the success criterion.
+Scores use the 0 to 100 scale above. Intervals resample 6 artists. No row meets the success criterion.
 
 | Policy | Score | 95% interval |
 |---|---:|---|
-| Best-action SFT 20, then RL 20, with effects, seed 8 | 69.9 | 64.3 to 74.1 |
 | Simulator argmax | 65.4 | 44.7 to 78.0 |
+| Best-action SFT 20, then RL 20, with effects, mean of seeds 7 and 8 | 61.7 | 37.2 to 73.3 |
 | Heuristic | 57.1 | 52.0 to 63.3 |
 | Best-action SFT 20, without effects | 56.2 | 50.4 to 67.3 |
-| Seed 8 before RL | 51.8 | 8.7 to 74.0 |
 | Heuristic SFT 5, then RL 20, without effects | 49.1 | 36.8 to 57.1 |
 | Heuristic SFT 20 | 39.4 | 13.0 to 60.6 |
+
+The two seeds went from 38.2 to 53.5 (seed 7) and from 51.8 to 69.9 (seed 8). Their mean trails simulator argmax by 3.7 (-11.2 to +9.3). Seed 8 alone looked like a lead, and seed 7 did not repeat it.
 
 Paired leads for seed 8 after RL: +4.6 over simulator argmax (-5.2 to +20.3), +12.8 over the heuristic (+4.5 to +19.9), and +18.2 over its own warm-up (-0.8 to +54.4). The lead over the heuristic comes mainly from the bass component (0.804 against 0.639). No listener has judged that component.
 
