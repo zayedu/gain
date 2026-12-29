@@ -48,7 +48,10 @@ if __name__ == "__main__":
             ]
             legal = np.mean([c["legal"] for c in cases])
             exact = np.mean([c["exact"] for c in cases])
+            # Fallbacks flatter a policy that rarely answers, so also score its own choices.
+            own = [v - b for v, b, c in zip(values, base, cases, strict=True) if "action" in c]
             note = f"legal {legal:.2f} copies heuristic {exact:.2f}"
+            note += f" own choices {np.mean(own):+.4f}" if own else ""
             policies[f"{path.stem} {entry['phase']}"] = (np.array(values), note)
     width = max(map(len, policies))
     for name, (values, note) in policies.items():

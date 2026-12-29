@@ -74,6 +74,8 @@ Real tracks with the corrected bass reward, workflow run 52443566802:
 | Random, expected | 25/25 | 0.8259 | −0.0449 [−0.0585, −0.0312] |
 | Heuristic | 25/25 | 0.8708 | |
 | Best rendered action | 25/25 | 0.9045 | +0.0337 [+0.0231, +0.0459] |
+| Untrained model | 5/25 | 0.8668 | −0.0040 [−0.0088, +0.0000], mostly fallback |
+| 20 SFT updates on heuristic labels, batch 8, rate 1e-4, seed 7 | 25/25 | 0.8569 | −0.0139 [−0.0321, +0.0030] |
 
 Filter transitions are now the best rendered action in 2 of 82 training cases, down from 27.
 
