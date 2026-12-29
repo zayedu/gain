@@ -1,6 +1,8 @@
-"""Fetch CC BY and CC0 house and techno tracks from the Free Music Archive.
+"""Fetch CC BY and CC0 dance tracks from the Free Music Archive.
 
 Run with `uv run --with huggingface_hub python examples/fma.py data/fma`.
+The default pool is house and techno. `--pool electronic` selects other electronic tracks at
+similar tempos by artists who are absent from the default pool.
 metadata.jsonl keeps the artist, license and source link needed for attribution.
 """
 
@@ -28,14 +30,21 @@ def fetch(repo, name, folder):
     )
 
 
-def select(rows, per_artist=10):
+def select(rows, pool="house"):
+    core = {"House", "Techno"}
+    known = {r["artist"].casefold() for r in rows if core & set(r["genres"])}
+    if pool == "electronic":
+        rows = [r for r in rows if r["artist"].casefold() not in known]
+        genres, low, high, per_artist = {"Electronic", "Dance"}, 115, 135, 4
+    else:
+        genres, low, high, per_artist = core, 108, 142, 10
     counts = Counter()
     for row in sorted(rows, key=lambda r: r["fma_track_id"]):
         bpm = row.get("bpm")
         if (
-            {"House", "Techno"} & set(row["genres"])
+            genres & set(row["genres"])
             and 150 <= row["duration_s"] <= 720
-            and (bpm is None or 108 <= bpm <= 142)
+            and (low <= bpm <= high if bpm else pool == "house")
             and counts[row["artist"]] < per_artist
         ):
             counts[row["artist"]] += 1
@@ -55,13 +64,14 @@ def analyzed(path):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--pool", choices=("house", "electronic"), default="house")
     parser.add_argument("--list", action="store_true", help="select without downloading audio")
     args = parser.parse_args()
     rows = []
     for repo in SOURCES:
         listing = fetch(repo, "metadata.jsonl", args.output / "listing" / repo.split("/")[1])
         rows += [json.loads(x) | {"source": repo} for x in listing.read_text().splitlines()]
-    rows = list(select(rows))
+    rows = list(select(rows, args.pool))
     print(len(rows), "tracks by", len({r["artist"] for r in rows}), "artists")
     if args.list:
         raise SystemExit

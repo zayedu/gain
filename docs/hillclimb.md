@@ -176,6 +176,14 @@ Scores from earlier revisions are not comparable. Every constant is hand-set.
 - **Taste:** a half-weight bonus for hearing the next song before the bass swap, capped at four bars.
 - **Removed from the reward:** phrase, activity and masking. They are still reported.
 - **Missing:** style similarity and vocal clashes.
+- **Mixer:** a full bass cut now removes 38 dB at 60 Hz instead of 6 dB, so bass swaps no longer keep two basslines. In a tease, the outgoing song leaves over the whole second half.
+
+### Evaluation sets
+
+- **House and techno:** 137 tracks by 29 artists, with four situations for each opening track.
+- **Electronic:** 240 tracks by 98 other artists, with one situation for each opening track. Broader genres at 115 to 135 BPM. Validation and test each hold 30% of tracks.
+
+Artists never cross splits within a set or appear in both sets. Report the sets separately. House remains the primary set for the success criterion.
 
 ## Open problems
 

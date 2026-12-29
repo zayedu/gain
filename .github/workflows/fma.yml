@@ -9,20 +9,24 @@ jobs:
     strategy:
       matrix:
         split: [validation, test, train]
-        shard: [0, 1, 2, 3]
+        shard: [0, 1, 2]
+        pool:
+          - {name: house, extra: 3, holdout: 0.15}
+          # Wider genres by unseen artists. Report these separately from house.
+          - {name: electronic, extra: 0, holdout: 0.3}
     env:
       OMP_NUM_THREADS: 1
       OPENBLAS_NUM_THREADS: 1
-      NAME: ${{ matrix.split }}-${{ matrix.shard }}
+      NAME: ${{ matrix.pool.name }}-${{ matrix.split }}-${{ matrix.shard }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --no-dev
-      - run: uv run --no-sync --with huggingface_hub python examples/fma.py data/fma
-      - run: uv run --no-sync gain data prepare data/fma --seed 7 --extra 3 --output data/raw
+      - run: uv run --no-sync --with huggingface_hub python examples/fma.py data/fma --pool ${{ matrix.pool.name }}
+      - run: uv run --no-sync gain data prepare data/fma --seed 7 --extra ${{ matrix.pool.extra }} --holdout ${{ matrix.pool.holdout }} --output data/raw
       - run: |
           mkdir -p data/part
-          awk "NR % 4 == ${{ matrix.shard }}" data/raw/${{ matrix.split }}.jsonl > data/part/$NAME.jsonl
+          awk "NR % 3 == ${{ matrix.shard }}" data/raw/${{ matrix.split }}.jsonl > data/part/$NAME.jsonl
           uv run --no-sync gain data measure data/part/$NAME.jsonl --output data/measured
       # Upload derived features and attribution. Recordings stay on the runner.
       - uses: actions/upload-artifact@v4

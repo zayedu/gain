@@ -203,7 +203,9 @@ def demonstrations(tracks, vibe="", curve="rise", extra=0, seed=0):
         yield episode_row(s, options) | {"source": "heuristic", "answer": answer.model_dump()}
 
 
-def prepare(folder: Path, output: Path, seed: int, vibe="", curve="rise", extra=0):
+def prepare(folder: Path, output: Path, seed: int, vibe="", curve="rise", extra=0, holdout=0.15):
+    if not 0 < holdout < 0.5:
+        raise ValueError("Holdout must be between 0 and 0.5 for each evaluation split")
     tracks = scan(folder)
     if len(tracks) < 6:
         raise ValueError("Need at least six distinct tracks for three two-track splits")
@@ -219,7 +221,7 @@ def prepare(folder: Path, output: Path, seed: int, vibe="", curve="rise", extra=
         groups[artists.get(k, k).casefold()].append(k)
     blocks = list(groups.values())
     random.Random(seed).shuffle(blocks)
-    n = max(2, round(0.15 * len(tracks)))
+    n = max(2, round(holdout * len(tracks)))
     subsets = {label: [] for label in SPLITS}
     for block in blocks:
         label = next((x for x in ("validation", "test") if len(subsets[x]) < n), "train")
