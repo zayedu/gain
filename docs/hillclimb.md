@@ -67,7 +67,19 @@ These come from synthetic tracks with 15 validation cases.
 
 SFT cut the mean reply from 3,235 to 106 tokens. An earlier RL run was discarded because a seeded request returned identical samples. A two-update RL check after three SFT updates worked, and the sampled negative log likelihood fell from 0.67 to 0.01 in one update.
 
-Real tracks: 137 FMA recordings with no shared artists between splits. There are 82 training, 25 validation and 30 test situations.
+Real tracks with the corrected bass reward, workflow run 52443566802:
+
+| Run | Usable replies | Reward, heuristic fallback | Difference from heuristic, 95% interval |
+| --- | ---: | ---: | --- |
+| Random, expected | 25/25 | 0.8259 | −0.0449 [−0.0585, −0.0312] |
+| Heuristic | 25/25 | 0.8708 | |
+| Best rendered action | 25/25 | 0.9045 | +0.0337 [+0.0231, +0.0459] |
+
+Filter transitions are now the best rendered action in 2 of 82 training cases, down from 27.
+
+### Superseded scores
+
+Real tracks with the old reward: 137 FMA recordings with no shared artists between splits. There are 82 training, 25 validation and 30 test situations.
 
 | Run | Usable replies | Reward, heuristic fallback | Difference from heuristic, 95% interval |
 | --- | ---: | ---: | --- |
