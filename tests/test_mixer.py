@@ -91,6 +91,16 @@ def test_sweep_and_impulse():
     assert response[:100].max() == 0 and not np.any(response[:, 1])
 
 
+def test_bass_cut_removes_the_kick_and_spares_the_mids():
+    t = np.arange(SR * 4) / SR
+    left = {}
+    for f in (60, 1000):
+        x = np.column_stack([np.sin(2 * np.pi * f * t)] * 2).astype("float32")
+        left[f] = np.std(eq(x, low=0)[SR:-SR]) / np.std(x)
+    assert left[60] < 0.02
+    assert left[1000] == pytest.approx(1, abs=0.01)
+
+
 def test_tease_brings_the_next_song_in_early_without_bass():
     t = np.arange(SR * 16) / SR
     low, high = (np.column_stack([0.3 * np.sin(2 * np.pi * f * t)] * 2) for f in (50, 1000))
@@ -102,8 +112,7 @@ def test_tease_brings_the_next_song_in_early_without_bass():
         out = [crossfade(np.zeros_like(z), z.astype("float32"), action) for z in (low, high)]
         power[style] = [[float(np.std(o[a * SR : (a + 2) * SR])) for a in (2, 14)] for o in out]
     assert power["tease"][1][0] > 1.5 * power["bass_swap"][1][0]
-    # The second-order crossover leaves about -14 dB of a 50 Hz tone.
-    assert power["tease"][0][0] < 0.25 * power["tease"][0][1]
+    assert power["tease"][0][0] < 0.05 * power["tease"][0][1]
     assert power["tease"][1][1] == pytest.approx(0.3 / 2**0.5, rel=0.03)
 
 

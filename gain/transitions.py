@@ -2,7 +2,7 @@ from typing import Literal
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
-from scipy.signal import butter, sosfilt
+from scipy.signal import butter, sosfilt, sosfiltfilt
 
 from .analysis import Track
 
@@ -75,8 +75,12 @@ def filtered(x: np.ndarray, cutoff: float, kind: str):
 
 
 def eq(x: np.ndarray, low=1.0, mid=1.0, high=1.0):
-    bass = filtered(x, 180, "lowpass")
-    treble = filtered(x, 3000, "highpass")
+    # Zero phase makes the bands subtract cleanly. A causal low-pass leaves a 60 Hz kick
+    # only 6 dB quieter after a full bass cut, instead of 38 dB.
+    bass, treble = (
+        sosfiltfilt(butter(2, cutoff, btype=kind, fs=SR, output="sos"), x, axis=0).astype("float32")
+        for cutoff, kind in ((180, "lowpass"), (3000, "highpass"))
+    )
     return mid * x + (low - mid) * bass + (high - mid) * treble
 
 
@@ -84,10 +88,11 @@ def tease_gains(t, pivot):
     """Return outgoing and incoming amplitude above the bass at each point in the overlap.
 
     The incoming song enters early at about -6 dB without bass, waits for the swap, then
-    takes over while the outgoing song leaves within half of the remaining time.
+    takes over while the outgoing song leaves over all of the remaining time. A faster exit
+    is heard as a cut when the incoming song is sparse.
     """
     rise = np.clip(t / (0.25 * pivot), 0, 1)
-    leave = np.clip((t - pivot) / (0.5 * (1 - pivot)), 0, 1)
+    leave = np.clip((t - pivot) / (1 - pivot), 0, 1)
     return np.cos(leave * np.pi / 2), 0.5 * rise + (1 - 0.5 * rise) * np.sin(leave * np.pi / 2)
 
 
