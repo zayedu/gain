@@ -201,6 +201,25 @@ Revision 4 scored all 18 shards on 2026-12-29 (run 52556069994). It is supersede
 - **Reward:** beat counts only with a reading. Otherwise it is left out of both the mean and the worst fault. Most transitions therefore have no beat check at all.
 - **Watch:** with beat removed from revision 4, loudness alone scores 76 on house and 80 on electronic validation. A policy can do well mostly by matching loudness.
 
+### Trained policy, three seeds
+
+40 supervised updates, then 40 on-policy updates, on 416 training situations from both sets. Validation scores with 95% intervals over artists:
+
+| Policy | House | Electronic |
+|---|---:|---:|
+| Best-estimate formula | 68.1 [53.6, 81.2] | 59.0 [45.0, 71.6] |
+| After reinforcement, mean of seeds 7, 8, 9 | 42.2 [26.5, 61.6] | 14.1 [-5.4, 33.7] |
+| Before reinforcement, mean of seeds 7, 8, 9 | 37.6 [23.9, 56.0] | -1.6 [-17.7, 13.5] |
+| Heuristic | 36.5 [23.3, 55.0] | 9.2 [-5.2, 22.8] |
+
+| Seed | House, before and after | Electronic, before and after |
+|---|---:|---:|
+| 7 | 30.6, 43.2 | 2.0, 19.7 |
+| 8 | 37.5, 44.9 | -3.7, 4.7 |
+| 9 | 44.8, 38.4 | -3.3, 17.9 |
+
+The success criterion is not met. The policy trails the formula by 25.9 points [17.4, 32.5] on house and 44.9 [26.4, 62.9] on electronic. Reinforcement lowered the house score for seed 9, so its benefit there is not consistent. No test situation was scored.
+
 ### Can any policy beat the best-estimate formula?
 
 Run 52565691426 measured both sets with revision 5. Ordinary regression was trained on the same 416 training situations, using the fields shown to the language model plus the estimated reward and its parts. Validation scores:
