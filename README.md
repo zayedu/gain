@@ -67,6 +67,19 @@ DPO requires decisive votes. Live playback renders a temporary set before starti
 
 Remote sampling and training require `TINKER_API_KEY`. The default model is `thinkingmachines/Inkling-2-Mini:peft:65536:free`. Use `gain mix ~/Music/house --policy inkling` for structured input. Paid models require both `--allow-paid` and `--budget-usd`. Audio experiments send excerpts to Tinker. Only use data you may share for that purpose. See [experiment instructions](docs/experiments.md) for training, budgets, checkpoints and blind evaluation.
 
+### First free-tier training run
+
+Create a key in the [Tinker console](https://tinker.thinkingmachines.ai/keys?new_key=true). Check [free-tier requirements](https://tinker-docs.thinkingmachines.ai/tinker/models/models_and_pricing/) first. Prepaid accounts need a positive balance. The free model can be rate limited. Stop if the console requires a payment you do not want to make.
+
+In the checkout, save `TINKER_API_KEY=your-key` in a private `.env.tinker` file. This file is ignored by Git. Use `chmod 600 .env.tinker` to restrict access. Load it only for commands that need credentials. After preparing the synthetic splits above, try two updates with validation.
+
+```sh
+uv run --extra train gain train sft --dataset data/train.jsonl --validation data/validation.jsonl --steps 2 --dry-run
+uv run --extra train --env-file .env.tinker gain train sft --dataset data/train.jsonl --validation data/validation.jsonl --steps 2
+```
+
+The second command submits a remote run. It sends structured observations and heuristic actions. It leaves persistent checkpoint saving off. Verify the training and validation log before moving on to authorized music.
+
 ## Evidence and development
 
 On six synthetic situations, the rendered reward averaged 0.8392 for the heuristic and 0.8247 for seeded random selection. The paired interval included zero. The [smoke-test results](docs/results.md) cover DSP and local training primitives. There are no human quality results or remote training results. [Research notes](docs/research.md) link the source projects, datasets and papers.
