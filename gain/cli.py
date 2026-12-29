@@ -141,6 +141,7 @@ def configure_data(commands):
     p.add_argument("--reward-weights", type=Path)
     p.add_argument("--lr", type=float, default=1e-5)
     p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--skip-before", action="store_true", help="skip validating starting weights")
     p.add_argument("--rendered", action="store_true")
     p.add_argument("--resume")
     p.add_argument("--save", action="store_true", help="save remote checkpoints for 24 hours")

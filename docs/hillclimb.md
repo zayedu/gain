@@ -45,11 +45,11 @@ The bass reward changed on 2026-12-28. It used to penalize buildup only, so it f
 
 ```sh
 gain train rl --dataset MEASURED/train.jsonl --validation MEASURED/validation.jsonl \
-    --sft-steps 5 --steps 20 --batch-size 8 --group-size 8 --lr 1e-4 --seed 7 --log runs/fma/NAME.jsonl
+    --sft-steps 5 --steps 20 --batch-size 8 --group-size 8 --lr 1e-4 --seed 7 --skip-before --log runs/fma/NAME.jsonl
 python examples/leaderboard.py MEASURED/validation.jsonl runs/fma/*.jsonl
 ```
 
-Watch `varied_groups`. When it falls toward zero, the policy has stopped exploring and updates are skipped. Try fewer supervised steps, a lower learning rate or a larger group.
+`--skip-before` avoids repeating the slow, deterministic test of the untrained model. Watch `varied_groups`. When it falls toward zero, the policy has stopped exploring and updates are skipped. Try fewer supervised steps, a lower learning rate or a larger group.
 
 `gain data best MEASURED/train.jsonl --output data/fma/best` relabels training rows with the best rendered action. Use it for `train sft`. Keep validation unchanged, because the leaderboard reads the heuristic's choice from it.
 

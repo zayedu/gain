@@ -251,7 +251,7 @@ def train(args):
             print(json.dumps({"phase": phase, "cases": cases}), file=log, flush=True)
             print(json.dumps({phase: report[phase]}), file=sys.stderr, flush=True)
 
-        if validation:
+        if validation and not args.skip_before:
             measure("before")
         schedule = [("sft", b) for b in warmup] + [(args.method, b) for b in chosen]
         for step, (method, group) in enumerate(schedule, args.start_step):
