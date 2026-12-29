@@ -13,6 +13,7 @@ jobs:
       - run: uv run --no-sync --with huggingface_hub python examples/fma.py data/fma
       - run: uv run --no-sync python examples/grid_check.py data/fma/audio --output data/fma/grid.jsonl
       - run: uv run --no-sync python examples/grid_check.py data/fma/audio --unrefined --output data/fma/grid-old.jsonl
+      - run: uv run --no-sync python examples/beat_check.py data/fma/audio --output data/fma/grid-beats.jsonl
       # Recordings stay on the runner.
       - uses: actions/upload-artifact@v4
         with:

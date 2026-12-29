@@ -116,27 +116,32 @@ def attacks(y):
     return np.maximum(0, np.diff(level, prepend=level[:1]))
 
 
-def kick_profile(y, period):
+def kick_profile(y, period, part=None):
     """Fold attacks into one beat, in milliseconds.
 
     A kick's low end peaks about 30 ms after its click. The low band alone reads late, and
     the full band alone also follows hats, so multiply both folded profiles.
     Soft kicks without a click can still read about 25 ms late.
+    Part 0 or 1 keeps only even or odd bars.
     """
     low = signal.sosfiltfilt(signal.butter(2, 150, fs=8000, output="sos"), y)
     size = round(period * 1000)
     result = np.ones(size)
     for attack in (attacks(low), attacks(y) ** 2):
-        position = (np.arange(len(attack)) / 1000 / period % 1 * size).astype(int) % size
+        beats = np.arange(len(attack)) / 1000 / period
+        if part is not None:
+            # Select after finding attacks. Cutting the audio would add clicks at bar lines.
+            attack = attack * (beats // 4 % 2 == part)
+        position = (beats % 1 * size).astype(int) % size
         profile = np.bincount(position, attack, size)
         padded = np.r_[profile[-10:], profile, profile[:10]]
         result *= np.convolve(padded, np.hanning(9), "same")[10:-10]
     return result
 
 
-def kick_phase(y, period):
+def kick_phase(y, period, part=None):
     """Return the beat phase in seconds and its share of a perfectly regular pulse."""
-    profile = kick_profile(y, period)
+    profile = kick_profile(y, period, part)
     peak = float(profile.max() / (profile.sum() + 1e-30))
     return profile.argmax() / len(profile) * period, peak
 

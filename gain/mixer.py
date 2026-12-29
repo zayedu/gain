@@ -5,7 +5,7 @@ import numpy as np
 import soundfile as sf
 from pedalboard import time_stretch
 
-from .analysis import Track, kick_profile, loudness, resample
+from .analysis import Track, kick_phase, kick_profile, loudness, resample
 from .transitions import SR, Action, crossfade, filtered, protect
 
 
@@ -60,6 +60,19 @@ def beat_profile(x, bpm):
     profile = np.sqrt(kick_profile(resample(x.mean(axis=1), SR, 8000), 60 / bpm))
     profile -= profile.mean()
     return profile / (np.linalg.norm(profile) + 1e-12)
+
+
+def kick_offset(x, bpm, tolerance=0.005):
+    """Return the kick position relative to the beat grid in seconds.
+
+    Even and odd bars must agree. None means that the audio has no steady kick.
+    """
+    beat = 60 / bpm
+    y = resample(x.mean(axis=1), SR, 8000)
+    left, right = (kick_phase(y, beat, part)[0] for part in (0, 1))
+    if abs((right - left + beat / 2) % beat - beat / 2) > tolerance:
+        return None
+    return (kick_phase(y, beat)[0] + beat / 2) % beat - beat / 2
 
 
 def measure_alignment(x, y, bpm):
