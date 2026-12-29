@@ -8,7 +8,7 @@ import pyloudnorm as pyln
 import soundfile as sf
 from scipy import signal
 
-VERSION = 2
+VERSION = 3
 NOTES = "C C# D D# E F F# G G# A A# B".split()
 
 
@@ -111,6 +111,56 @@ def detector(checkpoint: str, mtime_ns: int):
     return Audio2Beats(checkpoint_path=checkpoint, device="cpu")
 
 
+def attacks(y):
+    level = abs(y[: len(y) // 8 * 8]).reshape(-1, 8).mean(1)
+    return np.maximum(0, np.diff(level, prepend=level[:1]))
+
+
+def kick_phase(y, period):
+    """Return the beat phase in seconds and its share of a perfectly regular pulse.
+
+    A kick's low end peaks about 30 ms after its click. The low band alone reads late, and
+    the full band alone also follows hats, so multiply both folded profiles.
+    Soft kicks without a click can still read about 25 ms late.
+    """
+    low = signal.sosfiltfilt(signal.butter(2, 150, fs=8000, output="sos"), y)
+    size = round(period * 1000)
+    result = np.ones(size)
+    for attack in (attacks(low), attacks(y) ** 2):
+        position = (np.arange(len(attack)) / 1000 / period % 1 * size).astype(int) % size
+        profile = np.bincount(position, attack, size)
+        padded = np.r_[profile[-10:], profile, profile[:10]]
+        result *= np.convolve(padded, np.hanning(9), "same")[10:-10]
+    return result.argmax() / size * period, float(result.max() / (result.sum() + 1e-30))
+
+
+def lock_to_kicks(y, period, phase):
+    """Refine a beat period and phase against kicks over the whole track."""
+    low = signal.sosfiltfilt(signal.butter(2, 150, fs=8000, output="sos"), y)
+    attack = attacks(low)
+    t = np.flatnonzero(attack > attack.max() * 0.05)
+    if len(t) < 16:
+        return period, phase
+    weights, t = attack[t], t / 1000
+    # A long track resolves tempo finely: one cycle over its full duration.
+    step = period**2 / (t[-1] - t[0] + period) / 8
+    periods = np.arange(0.99 * period, 1.01 * period + step, step)
+    score = [sum(abs(np.exp(2j * np.pi * k * t / p) @ weights) for k in (1, 2, 4)) for p in periods]
+    period = periods[np.argmax(score)]
+    phase, _ = kick_phase(y, period)
+    attack = attacks(y) ** 2
+    t = np.flatnonzero(attack > np.quantile(attack, 0.9))
+    weights, t = attack[t], t / 1000
+    for window in (0.03, 0.015):
+        number = np.rint((t - phase) / period)
+        keep = abs(t - phase - number * period) < window
+        if len(np.unique(number[keep])) < 8:
+            break
+        period, phase = np.polyfit(number[keep], t[keep], 1, w=weights[keep] ** 0.5)
+    # The fit averages over each attack. Take the position from its peak.
+    return period, kick_phase(y, period)[0]
+
+
 def fit_grid(y: np.ndarray, checkpoint: str | None = None):
     # 5 ms onset envelope. Score several multiples of the beat to prefer a
     # stable pulse even when alternate kicks are weak or missing.
@@ -146,7 +196,16 @@ def fit_grid(y: np.ndarray, checkpoint: str | None = None):
         if keep.sum() < 4:
             return 0.0, 0.0, 0.0
         period, phase = np.polyfit(number[keep], times[keep], 1, w=weights[keep] ** 0.5)
-    bpm = round(float(60 / period), 2)
+    if not checkpoint:
+        period, phase = lock_to_kicks(y, period, phase)
+        number = np.rint((times - phase) / period)
+        keep = abs(times - phase - number * period) < 0.055
+        if keep.sum() < 4:
+            return 0.0, 0.0, 0.0
+    # Use the simplest tempo that stays within 5 ms of the fit over the whole track.
+    exact = float(60 / period)
+    drift = [abs(round(exact, d) / exact - 1) * len(y) / 8000 for d in range(4)]
+    bpm = round(exact, next((d for d, x in enumerate(drift) if x < 0.005), 4))
     if not 109.7 <= bpm <= 140.3:
         return 0.0, 0.0, 0.0
     bpm = min(140.0, max(110.0, bpm))

@@ -88,3 +88,19 @@ def test_low_chord_resolves_neighboring_semitones():
     # A2, C3 and E3 sit within a few hertz of their neighboring semitones.
     chord = sum(np.sin(2 * np.pi * f * t) for f in (110.0, 130.81, 164.81))
     assert set(np.argsort(pitch_classes(chord))[-3:]) == {9, 0, 4}
+
+
+def test_kick_phase_ignores_late_low_end():
+    from gain.analysis import kick_phase
+
+    # Each kick is a click whose pitch falls into the bass band, with offbeat bass notes.
+    t = np.arange(1600) / 8000
+    kick = np.sin(2 * np.pi * (50 * t + 8 * (1 - np.exp(-t * 40)))) * np.exp(-t * 12)
+    kick[:40] += np.random.default_rng(0).normal(0, 1, 40)
+    note = 0.5 * np.sin(2 * np.pi * 60 * t) * np.sin(np.pi * t / 0.2)
+    y = np.zeros(32 * 8000)
+    for beat in range(60):
+        start = 800 + beat * 4000
+        y[start : start + 1600] += kick
+        y[start + 2000 : start + 3600] += note
+    assert kick_phase(y, 0.5)[0] == pytest.approx(0.1, abs=0.01)

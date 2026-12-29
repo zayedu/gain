@@ -145,7 +145,7 @@ All scores above use revision 2 and are superseded. Training on revision 2 has s
 
 - **Bass:** 16% of training actions scored zero, and about 93% of those were estimated dropouts. One quiet bar in a song's own arrangement was enough. Each bar is now compared with the two source songs, so only bass that the mix adds or removes counts.
 - **Beat:** alignment now counts toward the reward. A transition whose alignment cannot be measured scores 0.5 instead of 1.
-- **Beat grids:** on 137 real tracks, the median offset between grid and low-frequency attacks was 44 ms, and 30% were within 20 ms. Half-beat offsets may be offbeat bass and not a wrong grid. Fixing the grid is the next audio task.
+- **Beat grids:** an earlier check put only 30% of 137 real grids within 20 ms of the kicks. That check used the low band alone, which peaks about 33 ms after the kick on synthetic tracks, so its offsets are not reliable. Analysis version 3 refits tempo over the whole track and places the beat with both the low and full bands. It is within 2 ms on 56 synthetic tracks with known beats. `grid.yml` compares both versions on the real tracks.
 
 No listening data shows that revision 3 is better.
 
