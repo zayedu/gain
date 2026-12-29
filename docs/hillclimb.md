@@ -25,6 +25,26 @@ gh run download --name fma --dir data/fma
 
 The artifact holds `data/measured/{train,validation,test}.jsonl`, with rendered rewards for every legal action, and `data/fma/fma/metadata.jsonl` with attribution. In the commands below `MEASURED` is `data/fma/measured`. Training needs no audio. Remote runs need `TINKER_API_KEY` from the environment or `.env.tinker`.
 
+If the artifact cannot be downloaded, rebuild it locally. This needs `huggingface.co` and `*.hf.co`, about 1.3 GB of disk and roughly ten minutes on four cores. The recordings are CC BY or CC0.
+
+```sh
+uv run --with huggingface_hub python examples/fma.py data/fma/fma
+gain data prepare data/fma/fma --seed 7 --output data/fma/raw
+for split in validation test train; do gain data measure data/fma/raw/$split.jsonl --output data/fma/measured; done
+```
+
+In a cloud session the key may be added to requests by a proxy, with a placeholder in `TINKER_API_KEY`. Check access with one short free run before queueing several. If it is rejected, stop and ask the user. Do not look for the key elsewhere.
+
+## In flight
+
+Started from a laptop on 2026-12-28, all with rate 1e-4, batch 8 and seed 7 on the real tracks. Their results will be pushed to this file. Do not repeat them unless they are still missing after a few hours.
+
+- `sft-heuristic`: 20 SFT updates on heuristic labels.
+- `sft-best`: 20 SFT updates on best rendered actions.
+- `rl-a`: 5 SFT updates, then 20 RL updates with group size 8.
+
+Work that does not overlap: check reward sensitivity to filter transitions, improve downbeat and key estimation, and prepare more seeds.
+
 ## One experiment
 
 ```sh
