@@ -58,3 +58,26 @@ def test_native_encoding(pair):
     import tinker
 
     assert sum(isinstance(c, tinker.DmelChunk) for c in context.chunks) == 2
+
+
+def test_truncated_validation_is_counted_without_parsing(monkeypatch):
+    from concurrent.futures import Future
+
+    from gain.inkling import MAX_REPLY, Budget
+    from gain.training import validate, workload
+
+    r = renderer(FREE)
+    rows = [{"observation": {"actions": []}}]
+    assert workload("sft", [], r, 1, rows)[1] == MAX_REPLY
+    # Supply only a length termination. Parsing an incomplete response would
+    # confound a generation limit with an invalid decision.
+    future = Future()
+    future.set_result(None)
+    client = SimpleNamespace(save_weights_and_get_sampling_client=lambda: future)
+    cut = SimpleNamespace(stop_reason="length", tokens=[0] * MAX_REPLY)
+    monkeypatch.setattr("gain.training.sample", lambda *args, **kwargs: [cut])
+    monkeypatch.setattr("gain.training.reply", lambda *_: pytest.fail("parsed truncated text"))
+    scores = validate(client, r, rows, Budget(), 0)
+    assert scores["truncated"] == 1
+    assert scores["reply_tokens"] == MAX_REPLY
+    assert scores["legal"] == scores["structured"] == 0

@@ -51,11 +51,20 @@ def validate(client, r, rows, budget, seed):
         context, parser = prompt(r, messages(obs))
         [seq] = sample(sampler, r, context, budget, seed, temperature=0.0)
         answer = row.get("answer", row.get("chosen"))
-        metrics = {"structured": 0.0, "legal": 0.0, "exact": 0.0}
+        metrics = {
+            "structured": 0.0,
+            "legal": 0.0,
+            "exact": 0.0,
+            "truncated": float(seq.stop_reason == "length"),
+            "reply_tokens": len(seq.tokens),
+        }
         if answer is not None:
             batch = [datum(r, obs, answer)]
             budget.reserve(train=batch[0].model_input.length)
             metrics["loss"] = loss(batch, client.forward(batch, "cross_entropy").result())
+        if seq.stop_reason == "length":
+            results.append(metrics)
+            continue
         try:
             text = reply(parser, seq.tokens)
             if "actions" not in obs:
@@ -70,10 +79,13 @@ def validate(client, r, rows, budget, seed):
                 metrics["structured"] = 1.0
                 act = parse_action(text, [Action(**a) for a in obs["actions"]])
                 metrics.update(legal=1.0, exact=float(act.model_dump() == answer))
-                if "paths" in row:
-                    metrics["rendered_reward"] = evaluate(restore(row), act, True).value
         except ValueError:
             pass
+        else:
+            # Audio or dataset failures should fail the run, not disappear as
+            # malformed model replies.
+            if "actions" in obs and "paths" in row:
+                metrics["rendered_reward"] = evaluate(restore(row), act, True).value
         results.append(metrics)
     return {k: float(np.mean([m[k] for m in results if k in m])) for k in set().union(*results)}
 
@@ -154,6 +166,7 @@ def train(args):
         "seed": args.seed,
         "train_rows": len(rows),
         "validation_rows": len(validation),
+        "max_reply_tokens": MAX_REPLY,
         "tokens_upper": counts,
         "estimated_usd_upper": price(args.model, counts),
         "dry_run": args.dry_run,

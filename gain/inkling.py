@@ -17,7 +17,9 @@ RATES = {
     SMALL: (0.58, 1.44, 1.73),
     "thinkingmachines/Inkling-2-Small": (0.30, 1.0, 1.50),
 }
-MAX_REPLY = 512
+# Inkling can use reasoning tokens even at effort zero. The free-tier smoke
+# test needed more than 1,800 tokens for a single short JSON decision.
+MAX_REPLY = 4096
 
 
 def price(model, counts):
@@ -177,6 +179,8 @@ class Inkling:
         for attempt in range(2):
             seq = sample(self.client, self.renderer, context, self.budget, self.seed + attempt)[0]
             try:
+                if seq.stop_reason == "length":
+                    raise ValueError(f"Reply reached the {MAX_REPLY}-token limit")
                 act = parse_action(reply(parser, seq.tokens), options)
                 break
             except ValueError as exc:
