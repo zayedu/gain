@@ -33,6 +33,10 @@ if __name__ == "__main__":
         "heuristic": (base, ""),
         "best rendered": (np.array([max(t.values()) for t in tables]), ""),
     }
+    if all("simulated" in r for row in rows for r in row["rewards"]):
+        # The strongest baseline without a language model: trust the fast estimate.
+        chosen = [max(row["rewards"], key=lambda r: r["simulated"])["value"] for row in rows]
+        policies["simulator argmax"] = (np.array(chosen), "")
     for path in args.logs:
         for line in path.read_text().splitlines():
             entry = json.loads(line)

@@ -175,8 +175,13 @@ def episode(row, limit=1, rendered=False):
 
 def measure(row):
     s = restore(row)
-    results = [evaluate(s, Action(**a), True) for a in row["observation"]["actions"]]
-    return row | {"rewards": [{"value": r.value, "components": r.components} for r in results]}
+    rewards = []
+    for a in row["observation"]["actions"]:
+        fast, slow = (evaluate(s, Action(**a), render) for render in (False, True))
+        rewards.append(
+            {"value": slow.value, "components": slow.components, "simulated": fast.value}
+        )
+    return row | {"rewards": rewards}
 
 
 def best(row):

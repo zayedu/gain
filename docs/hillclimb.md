@@ -93,6 +93,12 @@ Estimated tempo agreed within 1% of the source dataset's automatic estimate on 9
 
 The best rendered action used a filter transition in 27 of 82 training cases. The heuristic chose one once. Filters remove bass from the outgoing deck, so check by ear whether the reward overrates them.
 
+## Observation change
+
+The model used to see features for the first four bars at each cue. The loudness score also depends on the last bar of the overlap, so the prompt lacked information the reward uses. Observations now include `effects`, an estimate of loudness change, bass buildup, bass dropout and harmony for every action. Runs before this change used the narrower observation.
+
+The estimates come from the fast simulator. `simulator argmax` in the leaderboard picks its favorite without a language model. A trained policy must beat that baseline too, or the language model adds nothing.
+
 ## Open problems
 
 - The bar started on the wrong beat for 9 of 40 synthetic tracks. Check real tracks too.

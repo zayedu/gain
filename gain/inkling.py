@@ -82,6 +82,7 @@ def messages(obs: dict, answer: dict | None = None):
     task = (
         "Choose one legal DJ transition. Return one exact action from actions as JSON only. "
         "Bars start at zero. Match the vibe, energy trajectory and musical compatibility."
+        + (" Rows in effects estimate each action's result, in order." if "effects" in obs else "")
         if "actions" in obs
         else "Predict the requested cue fields in JSON. Return only the object."
     )

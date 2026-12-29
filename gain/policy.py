@@ -207,6 +207,14 @@ def choose(s: State, options: list[Action], policy: str, rng: random.Random):
     return max(options, key=lambda a: score(s, a))
 
 
+def effects(s: State, act: Action):
+    from .rewards import predict
+
+    b = s.tracks[act.track_id]
+    (buildup, dropout), loudness = predict(s.current, b, act)
+    return [round(x, 1) for x in (loudness, buildup, dropout)] + [round(harmony(s.current, b), 2)]
+
+
 def observation(s: State, actions: list[Action]):
     def compact(t):
         d = t.summary()
@@ -248,4 +256,9 @@ def observation(s: State, actions: list[Action]):
         "candidates": [compact(t) for t in tracks.values()],
         "cues": cues,
         "actions": [a.model_dump() for a in actions],
+        # Estimates from cached features, in the same order as actions.
+        "effects": {
+            "columns": ["loudness_change_db", "bass_buildup_db", "bass_dropout_db", "harmony"],
+            "rows": [effects(s, a) for a in actions],
+        },
     }
