@@ -8,7 +8,7 @@ import pyloudnorm as pyln
 import soundfile as sf
 from scipy import signal
 
-VERSION = 1
+VERSION = 2
 NOTES = "C C# D D# E F F# G G# A A# B".split()
 
 
@@ -159,6 +159,19 @@ def fit_grid(y: np.ndarray, checkpoint: str | None = None):
     return bpm, max(0.0, start), confidence
 
 
+def pitch_classes(y):
+    # Expects 8 kHz audio. One-hertz bins separate semitones down to bass notes.
+    size = 8192
+    if len(y) < size:
+        return np.zeros(12)
+    freq = np.fft.rfftfreq(size, 1 / 8000)
+    keep = (freq >= 60) & (freq <= 2000)
+    pitches = np.rint(69 + 12 * np.log2(freq[keep] / 440)).astype(int) % 12
+    frames = np.lib.stride_tricks.sliding_window_view(y, size)[::size]
+    power = (abs(np.fft.rfft(frames * np.hanning(size))[:, keep]) ** 2).mean(axis=0)
+    return np.bincount(pitches, weights=np.sqrt(power), minlength=12)
+
+
 def estimate_key(chroma):
     if not np.any(chroma) or np.std(chroma) < 1e-10:
         return None, 0.0
@@ -218,10 +231,8 @@ def analyze(path: Path, track_id: str, checkpoint: str | None = None) -> Track:
         beats = np.arange(start, duration, 60 / bpm).tolist()
         downbeats = beats[::4]
         n = int((duration - start) * bpm / 240 + 1e-7)
-        # Keep high frequencies for band energy, use longer windows for chroma.
+        chroma = pitch_classes(y)
         freq = np.fft.rfftfreq(4096, 1 / sr)
-        chromatic = (freq >= 60) & (freq <= 2000)
-        pitches = np.rint(69 + 12 * np.log2(freq[chromatic] / 440)).astype(int) % 12
         win = np.hanning(4096)
         prev = np.zeros(len(freq))
         for i in range(n):
@@ -237,7 +248,6 @@ def analyze(path: Path, track_id: str, checkpoint: str | None = None) -> Track:
                 power[freq >= 3000].sum(),
             ]
             bands.append((sums / (power.sum() + 1e-14)).tolist())
-            chroma += np.bincount(pitches, weights=np.sqrt(power[chromatic]), minlength=12)
             norm = mag / (mag.sum(axis=1, keepdims=True) + 1e-10)
             flux.append(
                 float(np.maximum(0, np.diff(norm, axis=0, prepend=prev[None])).sum(1).mean())

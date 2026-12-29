@@ -23,6 +23,9 @@ WEIGHTS = dict.fromkeys(
     1.0,
 )
 
+# Chosen on synthetic house tracks. Zero means unrelated bass, one means identical bass.
+COHERENCE = 0.5
+
 
 @dataclass
 class Reward:
@@ -46,6 +49,39 @@ def invalid(repeated=False):
     return Reward(-1.0, {"valid": 0.0, "novel": float(not repeated)}, {})
 
 
+def levels(track, cue, bars):
+    # Undo the energy feature to recover normalized low, mid and high power per bar.
+    part = slice(cue, cue + bars)
+    db = (np.array(track.energy[part]) - 0.2 * np.array(track.flux[part])) * 36 - 24
+    return 10 ** ((db + track.lufs + gain_db(track)) / 10)[:, None] * np.array(track.bands[part])
+
+
+def predict(a, b, act: Action):
+    """Estimate bass buildup in dB and endpoint loudness change from bar features."""
+    n = act.transition_bars
+    t = (np.arange(n) + 0.5) / n
+    # Rows are bars, columns are low, mid and high power gains.
+    x_gain = np.repeat(np.cos(t * np.pi / 2)[:, None] ** 2, 3, axis=1)
+    y_gain = np.repeat(np.sin(t * np.pi / 2)[:, None] ** 2, 3, axis=1)
+    if act.style == "bass_swap":
+        swap = np.clip((t - act.bass_swap_bar / n) * n * 4 + 0.5, 0, 1)
+        x_gain[:, 0], y_gain[:, 0] = (1 - swap) ** 2, swap**2
+    elif act.style == "filter":
+        x_gain[:, 0] *= (1 - t) ** 2
+        y_gain[:, 2] *= t**2
+    x, y = levels(a, act.outgoing_bar, n) * x_gain, levels(b, act.incoming_bar, n) * y_gain
+    out = x + y
+    # Beat-matched kicks partly add in amplitude, unlike unrelated material.
+    out[:, 0] += 2 * COHERENCE * np.sqrt(x[:, 0] * y[:, 0])
+    low = out[:, 0] + 1e-10
+    # Approximate K-weighting, which favors treble over sub-bass.
+    heard = out @ [0.7, 1.0, 2.5] + 1e-10
+    return (
+        float(10 * np.log10(low[1:-1].max() / max(low[0], low[-1]))),
+        float(10 * np.log10(heard[-1] / heard[0])),
+    )
+
+
 def evaluate(s: State, action: Action, render=False, weights=None):
     try:
         check(s, action)
@@ -56,7 +92,7 @@ def evaluate(s: State, action: Action, render=False, weights=None):
     e, x = region(a, i, n)
     f, y = region(b, j, n)
     speeds = [s.bpm / t.bpm for t in (a, b)]
-    delta = float((b.lufs + gain_db(b)) - (a.lufs + gain_db(a)))
+    excess_db, delta = predict(a, b, action)
     err = abs(region(b, j, min(b.bars - j, n + 8))[0] - s.target)
     metrics = {
         "loudness_delta_lu": delta,
@@ -66,9 +102,6 @@ def evaluate(s: State, action: Action, render=False, weights=None):
         "energy_error": err,
         "bars": n,
     }
-    # Fast proxy for simultaneous bass at the crossover. Score a fixed beat
-    # around a swap, so extending the surrounding fade earns no extra credit.
-    bass_risk = float(min(x[0], y[0])) * (1 / 3 if action.style == "bass_swap" else 1)
     if render:
         audio, report = render_transition(a, b, action)
         window = min(len(audio) // 2, SR * 2)
@@ -81,14 +114,13 @@ def evaluate(s: State, action: Action, render=False, weights=None):
         excess_db = float(
             10 * np.log10((max(powers[1:-1]) + 1e-10) / (max(powers[0], powers[-1]) + 1e-10))
         )
-        bass_risk = float(np.clip(excess_db / 6, 0, 1))
         metrics.update(
-            bass_buildup_db=excess_db,
             beat_error_ms=report["beat_error_ms"],
             loudness_delta_lu=delta,
             unprotected_peak=report["unprotected_peak"],
             peak=report["peak"],
         )
+    metrics["bass_buildup_db"] = excess_db
     lag = metrics["beat_error_ms"]
     c = {
         "valid": 1.0,
@@ -100,7 +132,7 @@ def evaluate(s: State, action: Action, render=False, weights=None):
         "continuity": 1 - abs(e - f),
         "loudness": max(0.0, 1 - abs(delta) / 6),
         "masking": 1 - float(x[1:] @ y[1:]),
-        "bass": 1 - bass_risk,
+        "bass": 1 - float(np.clip(excess_db / 6, 0, 1)),
         "stretch": max(0.0, 1 - max(abs(r - 1) for r in speeds) / 0.08),
         "clipping": float((metrics["unprotected_peak"] or 0) <= 1),
         "trajectory": 1 - err,

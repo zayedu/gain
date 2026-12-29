@@ -68,13 +68,13 @@ Every legal transition has components in [0, 1]. Invalid actions terminate the e
 | --- | --- |
 | Phrase, harmony | Fraction of cues on inferred phrases, and distance on the circle of fifths after mapping relative minors. Unknown key scores 0.5. |
 | Continuity, trajectory | One minus absolute difference of normalized bar activity across decks, or between incoming activity and the desired curve. Activity combines RMS relative to track loudness with flux. |
-| Loudness | One minus absolute LU difference divided by six, floored at zero. Simulation uses normalized track LUFS. Rendering compares the first and last two seconds. |
+| Loudness | One minus absolute LU difference divided by six, floored at zero. Simulation estimates the first and last bar from cached band power. Rendering compares the first and last two seconds. |
 | Masking | One minus the dot product of mid and high spectral power shares. Bands split at 180 and 3,000 Hz. |
-| Bass | Simulation penalizes the smaller low-band share, reduced to one third for a one-beat swap. Rendering penalizes low-pass power buildup from 0 to 6 dB above the louder endpoint bar. |
+| Bass | Low-frequency power buildup from 0 to 6 dB above the louder endpoint bar. Rendering measures low-passed audio. Simulation applies the fade gains to cached band power and assumes partly coherent kicks. |
 | Stretch | One minus the larger relative speed change divided by 0.08. |
 | Activity | Both cue windows must exceed 0.08 mean activity for this point. |
 
-Default weights are equal for inspection. Supply a nonnegative JSON map such as `{"trajectory":2,"harmony":1,"loudness":1}` with `--reward-weights` for evaluation or RL. Omitted keys have zero weight. Run `gain audit --dataset data/test.jsonl --rendered` to see dispersion, leave-one-component-out winner changes, length bias, silent windows and simulation agreement. Look for repeated near-duplicates, flat energy, silence and long overlaps. A high proxy score cannot establish listener preference.
+Default weights are equal for inspection. Supply a nonnegative JSON map such as `{"trajectory":2,"harmony":1,"loudness":1}` with `--reward-weights` for evaluation or RL. Omitted keys have zero weight. Run `gain audit --dataset data/test.jsonl --rendered` to see dispersion, leave-one-component-out winner changes, length bias, silent windows and simulation agreement. `within_case_spearman` and `simulated_winner_regret` matter most, because a policy chooses among actions for one situation. Look for repeated near-duplicates, flat energy, silence and long overlaps. A high proxy score cannot establish listener preference.
 
 ## Comparisons
 

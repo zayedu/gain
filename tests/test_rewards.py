@@ -17,3 +17,12 @@ def test_components(pair):
     assert aggregate({"foo": 0.5}, {"foo": 2}) == 0.5
     with pytest.raises(ValueError):
         aggregate({"foo": 0.5}, {"foo": -1})
+
+
+def test_simulation_tracks_rendered_loudness_and_bass(pair):
+    a, b = pair
+    s = State({a.id: a, b.id: b}, [a.id], 0, 123, 60, 60, "", "rise")
+    for act in shortlist(s, candidates(s)):
+        fast, slow = evaluate(s, act).metrics, evaluate(s, act, True).metrics
+        assert fast["loudness_delta_lu"] == pytest.approx(slow["loudness_delta_lu"], abs=2)
+        assert fast["bass_buildup_db"] == pytest.approx(slow["bass_buildup_db"], abs=3)

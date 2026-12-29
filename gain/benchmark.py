@@ -6,6 +6,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 import numpy as np
+from scipy.stats import spearmanr
 
 from .data import dump, load
 from .environment import Episode
@@ -151,6 +152,7 @@ def wins(rows):
 
 def audit(states, rendered=False):
     rows = []
+    ranks, regrets = [], []
     changes = Counter()
     cases = 0
     for s in states:
@@ -165,8 +167,13 @@ def audit(states, rendered=False):
             changes[k] += int(
                 np.argmax([aggregate(r.components, perturbed) for r in scores]) != best
             )
-        for a, r in zip(acts, scores, strict=True):
-            rows.append((a, r, evaluate(s, a, True) if rendered else None))
+        actual = [evaluate(s, a, True) if rendered else None for a in acts]
+        rows.extend(zip(acts, scores, actual, strict=True))
+        if rendered:
+            fast, slow = ([r.value for r in rs] for rs in (scores, actual))
+            regrets.append(max(slow) - slow[best])
+            if np.ptp(fast) > 1e-9 and np.ptp(slow) > 1e-9:
+                ranks.append(float(spearmanr(fast, slow).statistic))
     if not rows:
         raise ValueError("No candidates to audit")
     values = [x.value for _, x, _ in rows]
@@ -187,6 +194,10 @@ def audit(states, rendered=False):
         "pearson": float(np.corrcoef(values, actual)[0, 1])
         if actual and np.std(actual) * np.std(values) > 0
         else None,
+        # Policies choose within a situation, so pooled correlation is not enough.
+        "within_case_spearman": mean(ranks),
+        "simulated_winner_regret": mean(regrets),
+        "simulated_winner_agreement": mean([r < 1e-9 for r in regrets]),
     }
 
 

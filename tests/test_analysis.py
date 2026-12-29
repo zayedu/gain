@@ -3,6 +3,7 @@ import pytest
 import soundfile as sf
 
 from examples.pulses import pulse
+from gain.analysis import pitch_classes
 from gain.library import inspect, library, scan
 
 
@@ -80,3 +81,10 @@ def test_mp3_when_available(tmp_path):
         pytest.skip("libsndfile lacks MP3")
     path = pulse(tmp_path / "track.mp3")
     assert inspect(path).bpm == pytest.approx(120, abs=0.2)
+
+
+def test_low_chord_resolves_neighboring_semitones():
+    t = np.arange(8000 * 8) / 8000
+    # A2, C3 and E3 sit within a few hertz of their neighboring semitones.
+    chord = sum(np.sin(2 * np.pi * f * t) for f in (110.0, 130.81, 164.81))
+    assert set(np.argsort(pitch_classes(chord))[-3:]) == {9, 0, 4}

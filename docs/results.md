@@ -29,6 +29,22 @@ The first simulator diluted bass overlap by transition length. Removing that com
 
 The public DJ Mix Dataset metadata importer processed 5,040 mixes and 63,038 distinct non-null track IDs. Raveform checks used schema fixtures. Local Tinker checks exercised official tokenization, loss masks, group centering, zero-variance skipping, DPO gradients and native DMel encoding. A two-case Inkling-Small dry run estimated at most $0.0211 across all three modalities with the original 512-token response limit. Run a new estimate before using the higher limit.
 
+## Reward simulator and analysis on arranged synthetic tracks
+
+`examples/house.py` synthesizes arranged tracks with kick, hats, bass, chords and section changes. It records the true tempo, downbeat and key. These are engineering fixtures, not music, and they say nothing about listening quality.
+
+On 40 tracks (seed 0), tempo error was at most 0.01 BPM and the median beat phase error was 1.2 ms. The bar started on the wrong beat for 9 of 40 tracks. This is unresolved. The original key estimate was exact for 7 tracks, wrong for 19 and withheld for 14. Its FFT was too coarse to separate bass semitones. Using 8,192 samples at 8 kHz gave 22 exact, 6 wrong and 12 withheld. We picked this setting on the same 40 tracks.
+
+The original simulator scored loudness from whole-track LUFS and bass from spectral shares. The replacement applies the fade gains to cached per-bar band power. Each row covers all shortlisted actions for eight openers, with six candidate tracks per opener.
+
+| Simulator | Tracks | Pearson | Within-case Spearman | Regret of simulated winner |
+| --- | --- | ---: | ---: | ---: |
+| Original | Development, seed 0 | 0.376 | 0.257 | 0.0300 |
+| Replacement | Development, seed 0 | not recomputed | 0.788 | 0.0228 |
+| Replacement | Held out, seed 1 | not recomputed | 0.852 | 0.0150 |
+
+The original row used the old key estimates, so its harmony scores differ slightly. Regret is the rendered reward lost by taking the simulator's favorite. Picking at random lost about 0.06. The simulator found the best rendered action in 1 of 8 development cases and 3 of 8 held-out cases, so use rendered rewards when feasible. Phrase and activity scores were constant across every action, so they add no learning signal here.
+
 ## Inkling 2 Mini on Tinker
 
 Gain ran supervised fine-tuning on `thinkingmachines/Inkling-2-Mini:peft:65536:free`. The input consisted of structured features and legal actions derived from the six synthetic tracks above. The recordings stayed local. Each split contained two distinct tracks. Each validation case had 11 actions for a single possible next track. This tests cue, duration and style selection. It cannot test which track to play next.
