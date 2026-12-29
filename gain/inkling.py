@@ -118,16 +118,25 @@ def prompt(r, conversation):
     return context, parser
 
 
-def sample(client, r, context, budget, seed, count=1, temperature=0.4):
+def submit(client, r, context, budget, seed, count=1, temperature=0.4):
     import tinker
 
     budget.reserve(context.length * count, MAX_REPLY * count)
     params = tinker.SamplingParams(
         max_tokens=MAX_REPLY, stop=r.stop(), temperature=temperature, seed=seed
     )
-    result = client.sample(prompt=context, num_samples=count, sampling_params=params).result()
-    budget.tokens[1] -= count * MAX_REPLY - sum(len(s.tokens) for s in result.sequences)
-    return result.sequences
+    return client.sample(prompt=context, num_samples=count, sampling_params=params)
+
+
+def collect(future, budget):
+    sequences = future.result().sequences
+    # Return the unused part of the reservation.
+    budget.tokens[1] -= len(sequences) * MAX_REPLY - sum(len(s.tokens) for s in sequences)
+    return sequences
+
+
+def sample(client, r, context, budget, seed, count=1, temperature=0.4):
+    return collect(submit(client, r, context, budget, seed, count, temperature), budget)
 
 
 def reply(parser, tokens):

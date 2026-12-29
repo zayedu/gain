@@ -8,14 +8,15 @@ from .data import disjoint, load, restore
 from .inkling import (
     MAX_REPLY,
     Budget,
+    collect,
     messages,
     parse_action,
     price,
     prompt,
     renderer,
     reply,
-    sample,
     service,
+    submit,
     verify_weights,
 )
 from .rewards import evaluate
@@ -46,10 +47,12 @@ def loss(batch, result):
 def validate(client, r, rows, budget, seed):
     sampler = client.save_weights_and_get_sampling_client().result()
     results = []
-    for row in rows:
+    prompts = [prompt(r, messages(row["observation"])) for row in rows]
+    # Queue every case before waiting for the first reply.
+    pending = [submit(sampler, r, c, budget, seed, temperature=0.0) for c, _ in prompts]
+    for row, (_, parser), future in zip(rows, prompts, pending, strict=True):
         obs = row["observation"]
-        context, parser = prompt(r, messages(obs))
-        [seq] = sample(sampler, r, context, budget, seed, temperature=0.0)
+        [seq] = collect(future, budget)
         answer = row.get("answer", row.get("chosen"))
         metrics = {
             "structured": 0.0,
@@ -84,10 +87,14 @@ def validate(client, r, rows, budget, seed):
         else:
             # Audio or dataset failures should fail the run, not disappear as
             # malformed model replies.
-            if "actions" in obs and "paths" in row:
-                metrics["rendered_reward"] = evaluate(restore(row), act, True).value
+            if "actions" in obs:
+                metrics["action"] = act.model_dump()
+                if "paths" in row:
+                    metrics["rendered_reward"] = evaluate(restore(row), act, True).value
         results.append(metrics)
-    return {k: float(np.mean([m[k] for m in results if k in m])) for k in set().union(*results)}
+    # The reward averages legal decisions only. Compare it alongside the legal fraction.
+    keys = sorted(set().union(*results) - {"action"})
+    return {k: float(np.mean([m[k] for m in results if k in m])) for k in keys}, results
 
 
 def workload(method, rows, r, group, validation, limit=1, weights=None):
@@ -127,7 +134,8 @@ def workload(method, rows, r, group, validation, limit=1, weights=None):
                 counts[2] += n
                 if method == "dpo":
                     counts[0] += n + 1
-    for row in validation:
+    # Validation runs before and after training.
+    for row in validation * 2:
         obs = row["observation"]
         counts[0] += prompt(r, messages(obs))[0].length
         counts[1] += MAX_REPLY
@@ -210,6 +218,14 @@ def train(args):
             file=log,
             flush=True,
         )
+
+        def measure(phase):
+            report[phase], cases = validate(client, r, validation, budget, args.seed)
+            print(json.dumps({"phase": phase, "cases": cases}), file=log, flush=True)
+            print(json.dumps({phase: report[phase]}), file=sys.stderr, flush=True)
+
+        if validation:
+            measure("before")
         for step, row in enumerate(chosen, args.start_step):
             if args.method == "sft":
                 batch = [datum(r, row["observation"], row["answer"])]
@@ -243,9 +259,9 @@ def train(args):
                 "estimated_usd": budget.spent,
             }
             print(json.dumps(entry), file=log, flush=True)
-            print(json.dumps(entry), file=sys.stderr)
+            print(json.dumps(entry), file=sys.stderr, flush=True)
         if validation:
-            report["validation"] = validate(client, r, validation, budget, args.seed)
+            measure("after")
         if args.save:
             name = f"gain-{args.method}-{step + 1}"
             report["state"] = client.save_state(name, ttl_seconds=86400).result().path
