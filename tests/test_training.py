@@ -106,5 +106,5 @@ def test_rollout_requests_distinct_seeds(monkeypatch):
     row = {"observation": {"actions": []}}
     for step in (0, 1):
         with pytest.raises(Submitted):
-            rl.rollout(client, renderer(FREE), row, Budget(), 4, step, False)
-    assert len(set(seeds)) == len(seeds) == 8
+            rl.rollout(client, renderer(FREE), [row, row], Budget(), 4, step, False)
+    assert len(set(seeds)) == len(seeds) == 16

@@ -149,24 +149,52 @@ def train(args):
 
     from .inkling import FREE
 
-    if args.steps < 1 or args.group_size < 2 or not 0 < args.lr < 1 or args.start_step < 0:
+    if min(args.steps, args.batch_size) < 1 or args.sft_steps < 0:
+        raise ValueError("Need positive steps and batch size")
+    if args.sft_steps and args.method != "rl":
+        raise ValueError("--sft-steps applies to rl")
+    if args.method == "dpo" and args.batch_size > 1:
+        raise ValueError("DPO uses one pair per update")
+    if args.group_size < 2 or not 0 < args.lr < 1 or args.start_step < 0:
         raise ValueError("Need positive steps, valid learning rate and group size >= 2")
     r = renderer(args.model)
     rows = load(args.dataset)
     validation = load(args.validation) if args.validation else []
     disjoint(rows, validation)
     random.Random(args.seed).shuffle(rows)
-    chosen = [rows[i % len(rows)] for i in range(args.start_step, args.start_step + args.steps)]
+    size = args.batch_size
+
+    def batches(start, count):
+        return [
+            [rows[i % len(rows)] for i in range(step * size, (step + 1) * size)]
+            for step in range(start, start + count)
+        ]
+
+    # Reinforcement learning can follow supervised updates in the same session.
+    warmup = batches(args.start_step, args.sft_steps)
+    chosen = batches(args.start_step + args.sft_steps, args.steps)
     if args.episode_steps < 1:
         raise ValueError("Provide a positive episode length")
     weights = json.loads(args.reward_weights.read_text()) if args.reward_weights else None
     counts = workload(
-        args.method, chosen, r, args.group_size, validation, args.episode_steps, weights
+        args.method, sum(chosen, []), r, args.group_size, validation, args.episode_steps, weights
     )
+    if warmup:
+        extra = workload("sft", sum(warmup, []), r, args.group_size, validation[:0])
+        for row in validation:
+            context = prompt(r, messages(row["observation"]))[0].length
+            extra = [
+                extra[0] + context,
+                extra[1] + MAX_REPLY,
+                extra[2] + (datum(r, row["observation"], row["answer"]).model_input.length),
+            ]
+        counts = [a + b for a, b in zip(counts, extra, strict=True)]
     report = {
         "method": args.method,
         "model": args.model,
         "steps": args.steps,
+        "sft_steps": args.sft_steps,
+        "batch_size": size,
         "episode_steps": args.episode_steps,
         "weights_config": weights,
         "rendered": args.rendered,
@@ -225,19 +253,22 @@ def train(args):
 
         if validation:
             measure("before")
-        for step, row in enumerate(chosen, args.start_step):
-            if args.method == "sft":
-                batch = [datum(r, row["observation"], row["answer"])]
-                budget.reserve(train=batch[0].model_input.length)
+        schedule = [("sft", b) for b in warmup] + [(args.method, b) for b in chosen]
+        for step, (method, group) in enumerate(schedule, args.start_step):
+            if validation and warmup and step == args.start_step + len(warmup):
+                measure("warm")
+            if method == "sft":
+                batch = [datum(r, row["observation"], row["answer"]) for row in group]
+                budget.reserve(train=sum(d.model_input.length for d in batch))
                 result = client.forward_backward(batch, loss_fn="cross_entropy").result()
                 metrics = {"loss": loss(batch, result)}
-            elif args.method == "rl":
+            elif method == "rl":
                 from .rl import rollout
 
                 metrics = rollout(
                     client,
                     r,
-                    row,
+                    group,
                     budget,
                     args.group_size,
                     args.seed + step,
@@ -248,11 +279,12 @@ def train(args):
             else:
                 from .dpo import update
 
-                metrics = update(client, reference, r, row, budget)
+                metrics = update(client, reference, r, group[0], budget)
             if not metrics.get("skipped"):
                 client.optim_step(tinker.AdamParams(learning_rate=args.lr)).result()
             entry = {
                 "step": step + 1,
+                "method": method,
                 **metrics,
                 "tokens": budget.tokens,
                 "estimated_usd": budget.spent,

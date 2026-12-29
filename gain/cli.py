@@ -131,6 +131,8 @@ def configure_data(commands):
     p.add_argument("--log", type=Path, default=Path("runs/train.jsonl"))
     p.add_argument("--steps", type=int, default=1)
     p.add_argument("--start-step", type=int, default=0)
+    p.add_argument("--batch-size", type=int, default=1, help="situations per update")
+    p.add_argument("--sft-steps", type=int, default=0, help="supervised updates before rl")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--group-size", type=int, default=8)
     p.add_argument("--episode-steps", type=int, default=1)

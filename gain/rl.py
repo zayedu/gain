@@ -34,54 +34,54 @@ def training_batch(paths):
     ]
 
 
-def rollout(client, r, row, budget, group_size, seed, rendered, limit=1, weights=None):
-    start = episode(row, limit, rendered)
-    first_context, first_parser = prompt(r, messages(row["observation"]))
+def rollout(client, r, rows, budget, group_size, seed, rendered, limit=1, weights=None):
     sampler = client.save_weights_and_get_sampling_client().result()
-    # A seeded request returns identical copies when num_samples exceeds one.
-    pending = [
-        submit(sampler, r, first_context, budget, seed * 1000 + i, temperature=1.0)
-        for i in range(group_size)
-    ]
-    sequences = [seq for future in pending for seq in collect(future, budget)]
-    paths = []
-    results = []
-    for idx, seq in enumerate(sequences):
-        env = replace(start)
-        path = []
-        context, parser = first_context, first_parser
-        while True:
-            try:
-                act = parse_action(reply(parser, seq.tokens), env.actions)
-            except ValueError:
-                act = None
-            result, done = env.step(act, weights)
-            results.append(result)
-            path.append((context, seq, result.value))
-            if done:
-                break
-            context, parser = prompt(r, messages(env.observe()))
-            [seq] = sample(
-                sampler,
-                r,
-                context,
-                budget,
-                seed * 1000 + group_size + idx * limit + env.steps,
-                1,
-                1.0,
-            )
-        paths.append(path)
-    rewards = [sum(step[2] for step in path) for path in paths]
-    batch = training_batch(paths)
+    groups = []
+    for i, row in enumerate(rows):
+        context, parser = prompt(r, messages(row["observation"]))
+        first = (seed * len(rows) + i) * 1000
+        # A seeded request returns identical copies when num_samples exceeds one.
+        pending = [
+            submit(sampler, r, context, budget, first + k, temperature=1.0)
+            for k in range(group_size)
+        ]
+        groups.append((row, context, parser, first + group_size, pending))
+    batch, rewards, spreads, results, logprobs = [], [], [], [], []
+    for row, first_context, first_parser, next_seed, pending in groups:
+        start = episode(row, limit, rendered)
+        paths = []
+        for future in pending:
+            [seq] = collect(future, budget)
+            env = replace(start)
+            path = []
+            context, parser = first_context, first_parser
+            while True:
+                try:
+                    act = parse_action(reply(parser, seq.tokens), env.actions)
+                except ValueError:
+                    act = None
+                result, done = env.step(act, weights)
+                results.append(result)
+                logprobs.extend(seq.logprobs)
+                path.append((context, seq, result.value))
+                if done:
+                    break
+                context, parser = prompt(r, messages(env.observe()))
+                [seq] = sample(sampler, r, context, budget, next_seed, 1, 1.0)
+                next_seed += 1
+            paths.append(path)
+        returns = [sum(step[2] for step in path) for path in paths]
+        rewards.extend(returns)
+        spreads.append(float(np.std(returns)))
+        batch.extend(training_batch(paths))
     metrics = {
         "reward": float(np.mean(rewards)),
-        "reward_std": float(np.std(rewards)),
+        "group_std": float(np.mean(spreads)),
+        "varied_groups": float(np.mean([x > 1e-8 for x in spreads])),
         "transitions": len(results),
         "invalid_rate": sum(x.value < 0 for x in results) / len(results),
         "skipped": not batch,
-        "sample_nll": -float(
-            np.mean([v for path in paths for _, seq, _ in path for v in seq.logprobs])
-        ),
+        "sample_nll": -float(np.mean(logprobs)),
         "components": {
             k: float(np.mean([x.components[k] for x in results if k in x.components]))
             for k in set().union(*(x.components for x in results))
