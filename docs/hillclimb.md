@@ -213,3 +213,15 @@ Run 52565691426 measured both sets with revision 5. Ordinary regression was trai
 | Formula plus boosted-tree correction | 67.1 | 58.9 |
 
 None beats the formula on both sets. This is evidence, not proof, that the current observation holds little predictable reward beyond the formula. The reward is itself hand-set from similar quantities, so the formula has a built-in advantage. A language model can show added value only on a target the formula does not define, such as listener votes or choices made by real DJs.
+
+### Comparison with real DJ mixes
+
+Raveform (CC BY 4.0, Kim et al. 2026) gives automatic alignments between DJ mixes and their tracks. We used 6,501 pairs of consecutive tracks from house and techno mixes, each with a match rate of at least 0.8. The timings are estimates, and a quiet entry may be detected late. Gain figures cover the 92 house validation situations.
+
+| | Real DJs | Actions offered by Gain |
+|---|---:|---:|
+| New song enters at bar, median and 90th percentile | 8 and 24 | 0 and 4 |
+| Old song ends at share of its length, median | 0.95 | 0.98 |
+| Pairs with a detected overlap | 70% | 100% |
+
+Where songs overlapped, 59% of overlaps lasted 8 to 32 bars. Gain offers 4, 8, 16 or 32. Exit points and lengths look similar. Entry points do not: Gain rarely offers to skip into the new song. This compares habits and does not show that listeners prefer later entries.
