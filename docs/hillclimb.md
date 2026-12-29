@@ -149,6 +149,21 @@ All scores above use revision 2 and are superseded. Training on revision 2 has s
 
 No listening data shows that revision 3 is better.
 
+## Evidence for the next reward
+
+Findings from a literature review. Thresholds from other genres may not transfer to house.
+
+- **Beat:** listeners detected kick and snare offsets near 19 ms in funk ([Câmara](https://www.uio.no/ritmo/english/projects/JND%20Groove/index.html)). The current ramp still awards 0.6 at 20 ms.
+- **Selection:** drum and bass listeners preferred style-matched tracks 17 of 18 times ([Vande Veire and De Bie](https://biblio.ugent.be/publication/8577611/file/8577612.pdf)). No component measures style similarity.
+- **Harmony:** minimum roughness was rated most pleasant, and one key detector agreed with an expert on 6 of 20 excerpts ([Gebhardt](https://www.mdpi.com/2076-3417/6/5/123/pdf)). Key labels deserve less weight.
+- **Tempo:** in Raveform house and techno mixes, 81% of plays changed tempo by 3% or less and 98.5% by 8% or less ([dataset](https://mir-aidj.github.io/raveform/), our calculation).
+- **Masking:** the component ignores gain curves, so it cannot tell one blend style from another.
+- **Combination:** averaging can hide an audible fault. Test gates and a worst-fault term.
+
+The `tease` style brings the next song in early without bass, then swaps the bass. No published listening test of teasing was found.
+
+On 134 real tracks, analysis version 3 raised the share of grids that are within 20 ms and drift less than 20 ms from 25% to 49%. Both versions were measured with the same kick finder that version 3 uses, so this is not independent evidence.
+
 ## Open problems
 
 - The bar started on the wrong beat for 9 of 40 synthetic tracks. Check real tracks too.

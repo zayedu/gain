@@ -91,6 +91,22 @@ def test_sweep_and_impulse():
     assert response[:100].max() == 0 and not np.any(response[:, 1])
 
 
+def test_tease_brings_the_next_song_in_early_without_bass():
+    t = np.arange(SR * 16) / SR
+    low, high = (np.column_stack([0.3 * np.sin(2 * np.pi * f * t)] * 2) for f in (50, 1000))
+    act = dict(track_id="b", outgoing_bar=0, incoming_bar=0, transition_bars=8, target_bpm=120.0)
+    power = {}
+    for style in ("bass_swap", "tease"):
+        action = Action(**act, style=style, bass_swap_bar=4)
+        # Only the incoming deck plays, so the output is its gain.
+        out = [crossfade(np.zeros_like(z), z.astype("float32"), action) for z in (low, high)]
+        power[style] = [[float(np.std(o[a * SR : (a + 2) * SR])) for a in (2, 14)] for o in out]
+    assert power["tease"][1][0] > 1.5 * power["bass_swap"][1][0]
+    # The second-order crossover leaves about -14 dB of a 50 Hz tone.
+    assert power["tease"][0][0] < 0.25 * power["tease"][0][1]
+    assert power["tease"][1][1] == pytest.approx(0.3 / 2**0.5, rel=0.03)
+
+
 @pytest.mark.parametrize("shift_ms", [0, 10, 25, 60, 200])
 def test_alignment_recovers_known_shift_in_busy_audio(shift_ms):
     def deck(delay, seed):

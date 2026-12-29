@@ -5,7 +5,7 @@ import numpy as np
 from .analysis import loudness
 from .mixer import bass_power, gain_db, render_transition
 from .policy import State, check, harmony, region
-from .transitions import SR, Action
+from .transitions import SR, Action, tease_gains
 
 # Equal importance by default. Diagnostics with no controllable variance are excluded.
 WEIGHTS = dict.fromkeys(
@@ -76,7 +76,10 @@ def predict(a, b, act: Action):
     # Rows are bars, columns are low, mid and high power gains.
     x_gain = np.repeat(np.cos(t * np.pi / 2)[:, None] ** 2, 3, axis=1)
     y_gain = np.repeat(np.sin(t * np.pi / 2)[:, None] ** 2, 3, axis=1)
-    if act.style == "bass_swap":
+    if act.style in ("bass_swap", "tease"):
+        if act.style == "tease":
+            left, right = tease_gains(t, act.bass_swap_bar / n)
+            x_gain, y_gain = (np.repeat(g[:, None] ** 2, 3, axis=1) for g in (left, right))
         swap = np.clip((t - act.bass_swap_bar / n) * n * 4 + 0.5, 0, 1)
         x_gain[:, 0], y_gain[:, 0] = (1 - swap) ** 2, swap**2
     elif act.style == "filter":

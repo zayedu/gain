@@ -36,7 +36,7 @@ gain live data/pulses --duration 100s --virtual
 
 - **Analysis** estimates a steady 4/4 grid, key, loudness, band energy and structural changes. It proposes candidate regions. A missing key means the chroma estimate was ambiguous.
 - **Policy** ranks legal combinations of tracks, bars, lengths and styles. The heuristic uses tempo, harmonic distance, phrase position, energy, history and spectral overlap. Choose `--curve rise`, `peak` or `constant`. Free text drives a small keyword mapping locally and is included in model prompts.
-- **Execution** stretches each played track once. The engine mixes 4, 8, 16 or 32 bars using `crossfade`, `bass_swap` or `filter`. It writes blocks while holding a track and overlap in memory. [Timing and rewards](docs/experiments.md) describes the action contract.
+- **Execution** stretches each played track once. The engine mixes 4, 8, 16 or 32 bars using `crossfade`, `bass_swap`, `filter` or `tease`. It writes blocks while holding a track and overlap in memory. [Timing and rewards](docs/experiments.md) describes the action contract.
 
 A set uses one tempo in 110–140 BPM, limits speed changes to 8% and never repeats an identical file. A request shorter than the opening track can produce a single-track set. A library with too little compatible material produces an error. Silence, rubato, irregular meter and long beatless introductions can defeat the grid estimator. There is no source separation or vocal clash detection.
 

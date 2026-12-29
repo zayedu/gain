@@ -154,7 +154,7 @@ def candidates(s: State, *, reserve=False):
                                 transition_bars=n,
                                 target_bpm=s.bpm,
                                 style=style,
-                                bass_swap_bar=n // 2 if style == "bass_swap" else None,
+                                bass_swap_bar=n // 2 if style in ("bass_swap", "tease") else None,
                             )
                         )
     return actions
@@ -182,6 +182,8 @@ def score(s: State, act: Action):
             "bass_swap": bass - 0.18,
             "crossfade": 0.1 - overlap * 0.25,
             "filter": overlap * 0.36 - 0.14,
+            # The rules have no opinion on teasing yet, so they never prefer it.
+            "tease": -1.0,
         }[act.style]
         - 0.12 * abs(math.log2(n / 16))
         - 0.012 * (a.bars - i - n + j)
