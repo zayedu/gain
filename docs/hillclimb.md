@@ -139,6 +139,16 @@ The two seeds went from 38.2 to 53.5 (seed 7) and from 51.8 to 69.9 (seed 8). Th
 
 Paired leads for seed 8 after RL: +4.6 over simulator argmax (-5.2 to +20.3), +12.8 over the heuristic (+4.5 to +19.9), and +18.2 over its own warm-up (-0.8 to +54.4). The lead over the heuristic comes mainly from the bass component (0.804 against 0.639). No listener has judged that component.
 
+## Reward revision 3
+
+All scores above use revision 2 and are superseded. Training on revision 2 has stopped.
+
+- **Bass:** 16% of training actions scored zero, and about 93% of those were estimated dropouts. One quiet bar in a song's own arrangement was enough. Each bar is now compared with the two source songs, so only bass that the mix adds or removes counts.
+- **Beat:** alignment now counts toward the reward. A transition whose alignment cannot be measured scores 0.5 instead of 1.
+- **Beat grids:** on 137 real tracks, the median offset between grid and low-frequency attacks was 44 ms, and 30% were within 20 ms. Half-beat offsets may be offbeat bass and not a wrong grid. Fixing the grid is the next audio task.
+
+No listening data shows that revision 3 is better.
+
 ## Open problems
 
 - The bar started on the wrong beat for 9 of 40 synthetic tracks. Check real tracks too.

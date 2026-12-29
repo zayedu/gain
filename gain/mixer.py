@@ -81,6 +81,11 @@ def measure_alignment(x, y, bpm):
     return min(lag, len(a) - lag) * 44000 / SR if match[lag] > 0.5 else None
 
 
+def bass_power(audio, bars):
+    low = filtered(audio, 180, "lowpass")
+    return [float(np.mean(bar**2)) for bar in np.array_split(low, bars)]
+
+
 def render_transition(a: Track, b: Track, act: Action):
     act.check(a, b)
     x = read(a, act.outgoing_bar, act.target_bpm, act.frames)
@@ -107,6 +112,7 @@ def render_transition(a: Track, b: Track, act: Action):
         "cue_seconds": [a.time(act.outgoing_bar), b.time(act.incoming_bar)],
         "seconds": len(audio) / SR,
         "beat_error_ms": error,
+        "source_bass": [bass_power(z, act.transition_bars) for z in (x, y)],
         "loudness_delta_lu": None if None in (left, right) else right - left,
         "peak": float(np.max(abs(audio))),
         "unprotected_peak": float(np.max(abs(raw))),

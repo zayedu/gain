@@ -3,13 +3,14 @@ from dataclasses import dataclass
 import numpy as np
 
 from .analysis import loudness
-from .mixer import gain_db, render_transition
+from .mixer import bass_power, gain_db, render_transition
 from .policy import State, check, harmony, region
-from .transitions import SR, Action, filtered
+from .transitions import SR, Action
 
 # Equal importance by default. Diagnostics with no controllable variance are excluded.
 WEIGHTS = dict.fromkeys(
     (
+        "beat",
         "phrase",
         "harmony",
         "continuity",
@@ -49,13 +50,15 @@ def invalid(repeated=False):
     return Reward(-1.0, {"valid": 0.0, "novel": float(not repeated)}, {})
 
 
-def bass_changes(low):
-    """Return buildup above the louder endpoint bar and dropout below the quieter one, in dB."""
-    low = np.asarray(low) + 1e-10
-    ends = low[0], low[-1]
+def bass_changes(low, x, y):
+    """Return bass stacked above the louder song and removed below the quieter one, in dB.
+
+    Comparing each bar with the source songs leaves their own breaks and drops unpenalized.
+    """
+    low, x, y = (np.asarray(v) + 1e-6 for v in (low, x, y))
     return (
-        float(10 * np.log10(low[1:-1].max() / max(ends))),
-        float(10 * np.log10(min(ends) / low[1:-1].min())),
+        float(10 * np.log10(low / np.maximum(x, y)).max()),
+        float(10 * np.log10(np.minimum(x, y) / low).max()),
     )
 
 
@@ -79,13 +82,15 @@ def predict(a, b, act: Action):
     elif act.style == "filter":
         x_gain[:, 0] *= (1 - t) ** 2
         y_gain[:, 2] *= t**2
-    x, y = levels(a, act.outgoing_bar, n) * x_gain, levels(b, act.incoming_bar, n) * y_gain
+    source_x, source_y = levels(a, act.outgoing_bar, n), levels(b, act.incoming_bar, n)
+    x, y = source_x * x_gain, source_y * y_gain
     out = x + y
     # Beat-matched kicks partly add in amplitude, unlike unrelated material.
     out[:, 0] += 2 * COHERENCE * np.sqrt(x[:, 0] * y[:, 0])
     # Approximate K-weighting, which favors treble over sub-bass.
     heard = out @ [0.7, 1.0, 2.5] + 1e-10
-    return bass_changes(out[:, 0]), float(10 * np.log10(heard[-1] / heard[0]))
+    bass = bass_changes(out[:, 0], source_x[:, 0], source_y[:, 0])
+    return bass, float(10 * np.log10(heard[-1] / heard[0]))
 
 
 def evaluate(s: State, action: Action, render=False, weights=None):
@@ -114,8 +119,7 @@ def evaluate(s: State, action: Action, render=False, weights=None):
         start, end = (loudness(part, SR) for part in (audio[:window], audio[-window:]))
         delta = 30.0 if None in (start, end) else end - start
         # Measuring the output includes phase cancellation between the decks.
-        low = filtered(audio, 180, "lowpass")
-        bass = bass_changes([np.mean(bar**2) for bar in np.array_split(low, n)])
+        bass = bass_changes(bass_power(audio, n), *report["source_bass"])
         metrics.update(
             beat_error_ms=report["beat_error_ms"],
             loudness_delta_lu=delta,
@@ -127,7 +131,7 @@ def evaluate(s: State, action: Action, render=False, weights=None):
     c = {
         "valid": 1.0,
         "novel": 1.0,
-        "beat": 1.0 if lag is None else max(0.0, 1 - lag / 50),
+        "beat": 0.5 if lag is None else max(0.0, 1 - lag / 50),
         "downbeat": 1.0,
         "phrase": 0.5 * ((i in a.phrases) + (j in b.phrases)),
         "harmony": harmony(a, b),
