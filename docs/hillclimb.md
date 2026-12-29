@@ -200,3 +200,16 @@ Revision 4 scored all 18 shards on 2026-12-29 (run 52556069994). It is supersede
 - **New measure:** it finds each deck's kick and requires even and odd bars to agree. It accepts 40% of real decks, and 73% of those kicks lie within 10 ms of the grid. Both decks are readable in only 16% of transitions. It accepted 4 of 100 noise clips.
 - **Reward:** beat counts only with a reading. Otherwise it is left out of both the mean and the worst fault. Most transitions therefore have no beat check at all.
 - **Watch:** with beat removed from revision 4, loudness alone scores 76 on house and 80 on electronic validation. A policy can do well mostly by matching loudness.
+
+### Can any policy beat the best-estimate formula?
+
+Run 52565691426 measured both sets with revision 5. Ordinary regression was trained on the same 416 training situations, using the fields shown to the language model plus the estimated reward and its parts. Validation scores:
+
+| Policy | House, 6 artists | Electronic, 28 artists |
+|---|---:|---:|
+| Best-estimate formula | 68.1 | 59.0 |
+| Ridge regression | 68.8 | 44.1 |
+| Boosted trees | 72.0 | 57.0 |
+| Formula plus boosted-tree correction | 67.1 | 58.9 |
+
+None beats the formula on both sets. This is evidence, not proof, that the current observation holds little predictable reward beyond the formula. The reward is itself hand-set from similar quantities, so the formula has a built-in advantage. A language model can show added value only on a target the formula does not define, such as listener votes or choices made by real DJs.

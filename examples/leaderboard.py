@@ -27,7 +27,7 @@ def bootstrap(clusters, seed=0, count=5000):
     return members[picks].sum(1)
 
 
-def scores(measured, logs):
+def scores(measured, logs, skip=0):
     rows = load(measured)
     clusters = np.array([r.get("cluster", r["observation"]["current"]["id"]) for r in rows])
     tables = [
@@ -52,8 +52,12 @@ def scores(measured, logs):
         for entry in map(json.loads, path.read_text().splitlines()):
             if "phase" not in entry:
                 continue
-            cases = entry["cases"]
-            if len(cases) != len(rows):
+            # Training validates on several sets in one file. Score one of them.
+            cases = entry["cases"][skip : skip + len(rows)]
+            if len(cases) != len(rows) or any(
+                "action" in c and key(c["action"]) not in t
+                for c, t in zip(cases, tables, strict=True)
+            ):
                 raise SystemExit(f"{path} used a different validation file")
             name = f"{re.sub(r'-s[0-9]+$', '', path.stem)} {entry['phase']}"
             # An unusable reply earns the random expectation.
@@ -157,11 +161,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("measured", type=Path)
     parser.add_argument("logs", type=Path, nargs="*")
+    parser.add_argument("--skip", type=int, default=0, help="logged cases before this file's")
     parser.add_argument("--chart", type=Path, help="write an SVG")
     parser.add_argument("--label", action="append", default=[], help="NAME=Shown name")
     parser.add_argument("--title", default="Which policy picks the best DJ transition?")
     args = parser.parse_args()
-    result, situations, artists, bar = scores(args.measured, args.logs)
+    result, situations, artists, bar = scores(args.measured, args.logs, args.skip)
     print(f"{situations} situations, {artists} artists or tracks. Lead is against {bar}.")
     width = max(len(r["name"]) for r in result)
     for r in result:
