@@ -5,7 +5,7 @@ import numpy as np
 import soundfile as sf
 from pedalboard import time_stretch
 
-from .analysis import Track, kick_phase, kick_profile, loudness, resample
+from .analysis import Track, kick_phase, loudness, resample
 from .transitions import SR, Action, crossfade, filtered, protect
 
 
@@ -56,12 +56,6 @@ def _window(identity, path, start, bpm, frames, sr, source_bpm, db):
     return convert(audio, sr, speed, frames, db)
 
 
-def beat_profile(x, bpm):
-    profile = np.sqrt(kick_profile(resample(x.mean(axis=1), SR, 8000), 60 / bpm))
-    profile -= profile.mean()
-    return profile / (np.linalg.norm(profile) + 1e-12)
-
-
 def kick_offset(x, bpm, tolerance=0.005):
     """Return the kick position relative to the beat grid in seconds.
 
@@ -76,12 +70,12 @@ def kick_offset(x, bpm, tolerance=0.005):
 
 
 def measure_alignment(x, y, bpm):
-    # Lag between the repeating low-frequency patterns, up to half a beat.
-    # None means that the decks share no clear pattern.
-    a, b = beat_profile(x, bpm), beat_profile(y, bpm)
-    match = np.fft.irfft(np.fft.rfft(a).conj() * np.fft.rfft(b), len(a))
-    lag = int(match.argmax())
-    return float(min(lag, len(a) - lag)) if match[lag] > 0.5 else None
+    # None means that a deck has no steady kick, so no beat clash can be confirmed.
+    a, b = kick_offset(x, bpm), kick_offset(y, bpm)
+    if a is None or b is None:
+        return None
+    beat = 60 / bpm
+    return float(1000 * abs((b - a + beat / 2) % beat - beat / 2))
 
 
 def bass_power(audio, bars):

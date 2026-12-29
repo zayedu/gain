@@ -183,7 +183,8 @@ def audit(states, rendered=False):
         "actions": len(rows),
         "reward_quantiles": np.quantile(values, [0, 0.25, 0.5, 0.75, 1]).tolist(),
         "component_variance": {
-            k: float(np.var([x.components[k] for _, x, _ in rows])) for k in rows[0][1].components
+            k: float(np.var([x.components[k] for _, x, _ in rows if k in x.components]))
+            for k in rows[0][1].components
         },
         "winner_changes_without_component": dict(changes),
         "mean_by_length": {

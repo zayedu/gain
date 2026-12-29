@@ -15,8 +15,10 @@ def test_components(pair):
     assert len({r.components["bass"] for r in results}) > 1
     assert evaluate(s, acts[0].model_copy(update={"track_id": a.id})).value == -1
     assert evaluate(s, acts[0], True).metrics["peak"] <= 0.951
-    # Unmeasured alignment is unknown, not perfect.
-    assert {r.components["beat"] for r in results} == {0.5}
+    # Unmeasured alignment stays out of the reward.
+    assert all("beat" not in r.components for r in results)
+    known = results[0].components
+    assert aggregate(known | {"beat": 0.0}) < aggregate(known) <= aggregate(known | {"beat": 1.0})
     assert aggregate({"foo": 0.5}, {"foo": 2}) == 0.5
     with pytest.raises(ValueError):
         aggregate({"foo": 0.5}, {"foo": -1})

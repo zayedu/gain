@@ -190,3 +190,13 @@ Artists never cross splits within a set or appear in both sets. Report the sets 
 - The bar started on the wrong beat for 9 of 40 synthetic tracks. Check real tracks too.
 - Validation is small. Differences below about 0.01 are hard to resolve.
 - Phrase and activity scores are nearly constant, so they add no learning signal.
+
+## Reward revision 5
+
+Revision 4 scored all 18 shards on 2026-12-29 (run 52556069994). It is superseded and no policy trained on it.
+
+- **Fault:** 69% of actions had no beat reading. Each earned 0.5, which then counted as the worst fault. Choosing by the beat reading alone scored 69 on house validation, above the best-estimate formula at 48. Policies cannot foresee which mixes are measurable, so the reward paid for luck.
+- **Old measure:** on 300 random real transitions (run 52560230970) it gave a reading for 36%. The two halves of a passage agreed within 5 ms in 56% of the cases where both had a reading.
+- **New measure:** it finds each deck's kick and requires even and odd bars to agree. It accepts 40% of real decks, and 73% of those kicks lie within 10 ms of the grid. Both decks are readable in only 16% of transitions. It accepted 4 of 100 noise clips.
+- **Reward:** beat counts only with a reading. Otherwise it is left out of both the mean and the worst fault. Most transitions therefore have no beat check at all.
+- **Watch:** with beat removed from revision 4, loudness alone scores 76 on house and 80 on electronic validation. A policy can do well mostly by matching loudness.

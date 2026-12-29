@@ -34,7 +34,10 @@ class Reward:
 
 
 def aggregate(components, weights=None):
-    w = WEIGHTS if weights is None else weights
+    w = dict(WEIGHTS if weights is None else weights)
+    # Most transitions have no measurable beat error. Leave the part out rather than guess.
+    if "beat" not in components:
+        w.pop("beat", None)
     if (
         not w
         or not all(k in components and v >= 0 and np.isfinite(v) for k, v in w.items())
@@ -155,7 +158,6 @@ def evaluate(s: State, action: Action, render=False, weights=None):
     c = {
         "valid": 1.0,
         "novel": 1.0,
-        "beat": 0.5 if lag is None else ramp(lag, 10, 35),
         "downbeat": 1.0,
         "phrase": 0.5 * ((i in a.phrases) + (j in b.phrases)),
         "harmony": harmony(a, b),
@@ -169,4 +171,6 @@ def evaluate(s: State, action: Action, render=False, weights=None):
         "trajectory": 1 - err,
         "activity": float(min(e, f) > 0.08),
     }
+    if lag is not None:
+        c["beat"] = ramp(lag, 10, 35)
     return Reward(aggregate(c, weights), c, metrics)
