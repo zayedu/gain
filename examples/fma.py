@@ -12,6 +12,8 @@ from collections import Counter
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
+import soundfile
+
 from gain.library import inspect
 
 SOURCES = {
@@ -55,8 +57,8 @@ def analyzed(path):
     try:
         track = inspect(path)
         return track.summary() | {"phrases": track.phrases}
-    except ValueError as exc:
-        # Unsupported files would stop a library scan. Report and skip them.
+    except (ValueError, soundfile.LibsndfileError) as exc:
+        # Unsupported or corrupt files would stop a library scan. Report and skip them.
         path.unlink()
         return {"error": str(exc)}
 
