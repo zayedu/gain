@@ -255,3 +255,12 @@ Raveform labels the sections of 1,423 songs. These tests use alignments with a m
 - **Style:** in 477 mixes, neighbouring songs share a genre label 75% of the time and songs three or more apart 68%. The mean within-mix difference is 4 to 11 points. Tempo gaps do not differ.
 
 Gain now also offers entries that end the blend on a section change in the new song. On 57 analysed songs, the share of offered actions that land this way rose from 33% to 43%. The reward does not credit landing, and no listener has compared it.
+
+Run 52656925035 rescored both sets with these entries. Validation scores, comparable only within this action set:
+
+| Policy | House | Electronic |
+|---|---:|---:|
+| Best-estimate formula | 69.4 [53.6, 83.3] | 56.0 [41.2, 69.5] |
+| Heuristic | 34.6 [22.6, 50.5] | 8.3 [-4.9, 21.7] |
+
+On training situations, we compared entries at bar 8 or later with bar 0, holding the songs, exit, length and style fixed. The reward changed by 0.011 [-0.002, 0.023] on house (869 comparisons, 16 artists) and 0.041 [0.013, 0.070] on electronic (232 comparisons, 36 artists). On house, most of the difference comes from the hand-set taste bonus. Later entries do not cost technical reward on average. Whether they sound better is untested, and no policy has trained on this data.
