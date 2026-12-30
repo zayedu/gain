@@ -259,18 +259,25 @@ def estimate_key(chroma):
     return (scores[-1][1] if margin > 0.04 and scores[-1][0] > 0.45 else None), margin
 
 
-def structure(energy, bands, flux):
+def section_changes(energy, bands, flux):
+    """Return the bars where the sound changes most between four-bar blocks."""
     n = len(energy)
-    if not n:
-        return [], [], [], [], []
     features = np.column_stack((energy, bands, flux))
     novelty = {
         i: np.linalg.norm(features[i : i + 4].mean(0) - features[i - 4 : i].mean(0))
         for i in range(4, n - 3, 4)
     }
-    changes = [
-        i for i, v in novelty.items() if v > max(0.12, np.median(list(novelty.values())) * 1.5)
-    ]
+    if not novelty:
+        return []
+    limit = max(0.12, np.median(list(novelty.values())) * 1.5)
+    return [i for i, v in novelty.items() if v > limit]
+
+
+def structure(energy, bands, flux):
+    n = len(energy)
+    if not n:
+        return [], [], [], [], []
+    changes = section_changes(energy, bands, flux)
     phrases = sorted(set(range(0, n, 8)) | set(changes))
     left = next((i for i in changes if i <= 32), min(n, 16))
     right = next((i for i in reversed(changes) if i >= n - 32), max(0, n - 16))

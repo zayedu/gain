@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .analysis import NOTES, Track
+from .analysis import NOTES, Track, section_changes
 from .transitions import LENGTHS, STYLES, Action
 
 
@@ -95,6 +95,15 @@ def check(s: State, act: Action):
         raise ValueError("Action violates set tempo or remaining time")
 
 
+def landings(b: Track):
+    """Map each length to entries, up to bar 32, that end the blend on a section change.
+
+    Real DJs do this about twice as often as chance. See docs/hillclimb.md.
+    """
+    changes = section_changes(b.energy, b.bands, b.flux)
+    return {n: [i - n for i in changes if 0 < i - n <= 32][:2] for n in LENGTHS}
+
+
 def candidates(s: State, *, reserve=False):
     a = s.current
     available = [
@@ -116,6 +125,7 @@ def candidates(s: State, *, reserve=False):
     capacity = sum(t.bars - 4 for t in available)
     actions = []
     for b in available[:6]:
+        lands = landings(b)
         for n in LENGTHS:
             latest = min(a.bars, math.floor(s.position + remaining_bars + 1e-6)) - n
             if latest < s.position:
@@ -126,7 +136,7 @@ def candidates(s: State, *, reserve=False):
             if reserve and latest not in outgoing:
                 outgoing.append(latest)
             for i in outgoing:
-                for j in sorted(set([0, *b.mix_in]))[:3]:
+                for j in sorted({*sorted({0, *b.mix_in})[:3], *lands[n]}):
                     if (
                         j + n > b.bars
                         or max(b.energy[j : j + n]) <= 0.02
@@ -194,10 +204,13 @@ def score(s: State, act: Action):
 def shortlist(s: State, options: list[Action]):
     # Preserve alternative styles and lengths without sending the entire grid.
     ranked = sorted(options, key=lambda a: score(s, a), reverse=True)
+    lands = {k: landings(s.tracks[k]) for k in {a.track_id for a in options}}
     best = {}
     for a in ranked:
         best.setdefault((a.track_id, a.style), a)
         best.setdefault(("length", a.transition_bars), a)
+        if a.incoming_bar in lands[a.track_id][a.transition_bars]:
+            best.setdefault(("landing", a.track_id), a)
     return sorted(dict.fromkeys([*best.values(), *ranked[:8]]), key=lambda a: a.model_dump_json())
 
 

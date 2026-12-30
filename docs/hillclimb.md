@@ -244,3 +244,14 @@ Raveform (CC BY 4.0, Kim et al. 2026) gives automatic alignments between DJ mixe
 | Pairs with a detected overlap | 70% | 100% |
 
 Where songs overlapped, 59% of overlaps lasted 8 to 32 bars. Gain offers 4, 8, 16 or 32. Exit points and lengths look similar. Entry points do not: Gain rarely offers to skip into the new song. This compares habits and does not show that listeners prefer later entries.
+
+### Do real DJs follow song sections and style?
+
+Raveform labels the sections of 1,423 songs. These tests use alignments with a match rate of at least 0.8.
+
+- **Landing:** in 408 overlaps, the old song left within a bar of a later section change in the new song 20% of the time. Shifting the exit by 8 or 16 bars gives 10%, a difference of 6 to 13 points (95%, resampling mixes). Changes into a breakdown account for most of it. The automatic aligner may lose the old song when the new one changes, which would inflate this.
+- **Entries and exits:** 72% of entries fall in an intro and 63% of exits in an outro. Section edges themselves are only slightly preferred: 27% against 22% for entries and 33% against 30% for exits.
+- **Agreement:** two DJs playing the same song enter within a bar of each other 15% of the time, and leave within a bar 16% of the time. Matching one DJ's exact cue is therefore a poor evaluation target.
+- **Style:** in 477 mixes, neighbouring songs share a genre label 75% of the time and songs three or more apart 68%. The mean within-mix difference is 4 to 11 points. Tempo gaps do not differ.
+
+Gain now also offers entries that end the blend on a section change in the new song. On 57 analysed songs, the share of offered actions that land this way rose from 33% to 43%. The reward does not credit landing, and no listener has compared it.

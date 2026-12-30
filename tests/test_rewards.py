@@ -1,6 +1,8 @@
+from dataclasses import replace
+
 import pytest
 
-from gain.policy import State, candidates, shortlist
+from gain.policy import State, candidates, landings, shortlist
 from gain.rewards import WEIGHTS, aggregate, bass_changes, early_taste, evaluate
 from gain.transitions import transition
 
@@ -22,6 +24,18 @@ def test_components(pair):
     assert aggregate({"foo": 0.5}, {"foo": 2}) == 0.5
     with pytest.raises(ValueError):
         aggregate({"foo": 0.5}, {"foo": -1})
+
+
+def test_options_include_landing_on_a_section_change(pair):
+    a, b = pair
+    # The new song changes only at bar 12, so an eight-bar blend must enter at bar 4.
+    energy = [0.3 if i < 12 else 0.9 for i in range(b.bars)]
+    flat = [[1 / 3] * 3] * b.bars
+    b = replace(b, energy=energy, bands=flat, flux=[0.1] * b.bars, mix_in=[0])
+    assert landings(b)[8] == [4] and landings(b)[16] == []
+    s = State({a.id: a, b.id: b}, [a.id], 0, 123, 60, 60, "", "rise")
+    acts = shortlist(s, candidates(s))
+    assert any((x.incoming_bar, x.transition_bars) in {(4, 8), (8, 4)} for x in acts)
 
 
 def test_simulation_tracks_rendered_loudness_and_bass(pair):
